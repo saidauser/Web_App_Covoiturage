@@ -1,0 +1,10 @@
+# Fichiers temporaires et IDE
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store
+
+# Ne pas pousser les photos réelles uploadées par les utilisateurs
+uploads/documents/*
+!uploads/documents/.gitkeep

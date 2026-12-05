@@ -1,0 +1,330 @@
+/* ==========================================================================
+   DESIGN SYSTEM OFFICIEL - COVOITURAGE & NÉGOCIATION (STYLE INDRIVE 2026)
+   ========================================================================== */
+
+/* 1. IMPORTATION DE LA POLICE TRENDY (PLUS JAKARTA SANS - STANDARD TECH/FINTECH) */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+
+:root {
+  /* --- PALETTE DE COULEURS PRIMAIRES --- */
+  --primary-color: #a3e635;             /* Vert Lime Électrique InDrive */
+  --primary-hover: #84cc16;             /* Vert au survol */
+  --primary-glow: rgba(163, 230, 53, 0.25); /* Halo lumineux pour focus */
+  
+  --dark-main: #0b0f19;                 /* Noir profond (Midnight Black) */
+  --dark-surface: #111827;              /* Noir des cartes secondaires / Navbar */
+  --dark-muted: #1e293b;                /* Ardoise sombre */
+
+  --bg-app: #f8fafc;                    /* Fond général : Gris porcelaine très propre */
+  --bg-card: #ffffff;                   /* Fond des boîtes et formulaires */
+  
+  /* --- TYPOGRAPHIE & HIÉRARCHIE --- */
+  --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  
+  --text-title: #0f172a;                /* Titres percutants */
+  --text-body: #334155;                 /* Corps de texte lisible */
+  --text-muted: #64748b;                /* Labels secondaires et sous-titres */
+  --text-disabled: #94a3b8;
+
+  --fs-xs: 0.75rem;                     /* 12px : Badges */
+  --fs-sm: 0.875rem;                    /* 14px : Inputs et labels */
+  --fs-base: 1rem;                      /* 16px : Texte standard */
+  --fs-lg: 1.125rem;                    /* 18px : Sous-titres cartes */
+  --fs-xl: 1.5rem;                      /* 24px : Titres de sections */
+  --fs-2xl: 2rem;                       /* 32px : Grands titres H1 */
+
+  /* --- SÉMANTIQUE & ÉTATS --- */
+  --success: #10b981;                   /* Vert Émeraude : Trajet confirmé */
+  --warning: #f59e0b;                   /* Orange ambré : Enchère en attente */
+  --danger: #ef4444;                    /* Rouge corail : Annulation / Refus */
+  --info: #0ea5e9;                      /* Bleu cyan : Infos trajet */
+  --eco-green: #059669;                 /* Vert écologie CO2 */
+
+  /* --- BORDURES & FORMES (TENDANCE SMOOTH) --- */
+  --radius-sm: 8px;                     /* Petits badges */
+  --radius-md: 12px;                    /* Inputs & boutons standards */
+  --radius-lg: 18px;                    /* Cartes de trajet */
+  --radius-xl: 24px;                    /* Modales d'enchères */
+  --radius-full: 9999px;                /* Boutons pilules & avatars */
+
+  /* --- OMBRES PORTÉES DOUCES (SOFT ELEVATION) --- */
+  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.05);
+  --shadow-card: 0 4px 20px -2px rgba(15, 23, 42, 0.06);
+  --shadow-hover: 0 10px 25px -5px rgba(15, 23, 42, 0.1);
+  --shadow-modal: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+
+  /* --- TRANSITIONS FLUIDES --- */
+  --transition-fast: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ==========================================================================
+   2. STYLES DE BASE (BODY & TYPOGRAPHIE)
+   ========================================================================== */
+
+body {
+  font-family: var(--font-family);
+  background-color: var(--bg-app);
+  color: var(--text-body);
+  font-size: var(--fs-base);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  color: var(--text-title);
+  font-weight: 700;
+  letter-spacing: -0.02em; /* Effet moderne resserré */
+}
+
+.app-heading-1 {
+  font-size: var(--fs-2xl);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.app-heading-2 {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+.app-subtitle {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* ==========================================================================
+   3. INPUTS & FORMULAIRES HAUT DE GAMME (ERGONOMIE TACTILE)
+   ========================================================================== */
+
+/* Hauteur imposée à 48px pour une prise en main tactile parfaite */
+.app-input,
+.form-control,
+.form-select {
+  height: 48px;
+  background-color: #ffffff !important;
+  border: 1.5px solid #e2e8f0 !important;
+  border-radius: var(--radius-md) !important;
+  padding: 10px 16px !important;
+  font-size: var(--fs-sm) !important;
+  font-weight: 500 !important;
+  color: var(--text-title) !important;
+  box-shadow: var(--shadow-subtle) !important;
+  transition: var(--transition-fast) !important;
+}
+
+.app-input:focus,
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--primary-color) !important;
+  box-shadow: 0 0 0 4px var(--primary-glow) !important;
+  outline: none !important;
+}
+
+.app-input::placeholder,
+.form-control::placeholder {
+  color: var(--text-disabled);
+  font-weight: 400;
+}
+
+/* Labels de formulaires élégants */
+.app-label,
+.form-label {
+  font-size: var(--fs-xs) !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: var(--text-muted) !important;
+  margin-bottom: 6px !important;
+}
+
+/* Cases à cocher & Toggles personnalisés */
+.form-check-input {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid #cbd5e1;
+  cursor: pointer;
+}
+
+.form-check-input:checked {
+  background-color: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%230b0f19' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='M6 10l3 3l6-6'/%3e%3c/svg%3e") !important;
+}
+
+/* ==========================================================================
+   4. LES BOUTONS STARS (INDRIVE IDENTITY)
+   ========================================================================== */
+
+.btn-indrive {
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--primary-color) !important;
+  color: var(--dark-main) !important;
+  font-weight: 700 !important;
+  font-size: var(--fs-sm) !important;
+  border-radius: var(--radius-md) !important;
+  border: none !important;
+  padding: 0 24px !important;
+  box-shadow: 0 4px 14px rgba(163, 230, 53, 0.3) !important;
+  cursor: pointer;
+  transition: var(--transition-fast) !important;
+}
+
+.btn-indrive:hover {
+  background-color: var(--primary-hover) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(163, 230, 53, 0.45) !important;
+}
+
+.btn-indrive:active {
+  transform: translateY(0);
+}
+
+.btn-indrive-dark {
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--dark-main) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  font-size: var(--fs-sm) !important;
+  border-radius: var(--radius-md) !important;
+  border: none !important;
+  padding: 0 24px !important;
+  transition: var(--transition-fast) !important;
+}
+
+.btn-indrive-dark:hover {
+  background-color: var(--dark-surface) !important;
+  transform: translateY(-2px);
+}
+
+.btn-indrive-outline {
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent !important;
+  color: var(--dark-main) !important;
+  font-weight: 600 !important;
+  font-size: var(--fs-sm) !important;
+  border: 1.5px solid #e2e8f0 !important;
+  border-radius: var(--radius-md) !important;
+  padding: 0 20px !important;
+  transition: var(--transition-fast) !important;
+}
+
+.btn-indrive-outline:hover {
+  border-color: var(--dark-main) !important;
+  background-color: #f8fafc !important;
+}
+
+/* ==========================================================================
+   5. CARTES MODERNES (LES BLOCS DE CONTENU)
+   ========================================================================== */
+
+.app-card {
+  background: var(--bg-card);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  box-shadow: var(--shadow-card);
+  transition: var(--transition-fast);
+  position: relative;
+  overflow: hidden;
+}
+
+.app-card:hover {
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-2px);
+}
+
+/* ==========================================================================
+   6. BADGES DE STATUT & TAGS DE CONFORT
+   ========================================================================== */
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.status-pending   { background: #fef3c7; color: #b45309; }
+.status-confirmed { background: #dcfce7; color: #15803d; }
+.status-cancelled { background: #fee2e2; color: #b91c1c; }
+.status-finished  { background: #f1f5f9; color: #475569; }
+
+/* Badge Écologique CO2 */
+.badge-eco {
+  background: #ecfdf5;
+  color: var(--eco-green);
+  border: 1px solid #a7f3d0;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+/* Badges Confort (Clim, Non-fumeur, Femmes uniquement) */
+.tag-comfort {
+  background: #f1f5f9;
+  color: #334155;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ==========================================================================
+   7. COMPOSANT STAR : L'AFFICHAGE DU CODE PIN SECRET
+   ========================================================================== */
+
+.pin-display-box {
+  background: var(--dark-main);
+  color: var(--primary-color);
+  font-family: monospace;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: 8px;
+  padding: 12px 24px;
+  border-radius: var(--radius-md);
+  display: inline-block;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(163, 230, 53, 0.3);
+}
+
+/* ==========================================================================
+   8. NAVBAR MODERNE (GLASSMORPHISM SUBTIL)
+   ========================================================================== */
+
+.app-navbar {
+  background: rgba(11, 15, 25, 0.95);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 14px 0;
+}
+
+.app-navbar .navbar-brand {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #ffffff !important;
+  letter-spacing: -0.03em;
+}
+
+.app-navbar .navbar-brand span {
+  color: var(--primary-color);
+}
