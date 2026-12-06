@@ -1,4 +1,4 @@
-
+ 
 <?php
 /*
  * InDrive Covoiturage - Accueil public
@@ -131,16 +131,16 @@ $searchSubmitted = isset($_GET['depart'])
 
 <main>
 
-<!-- ================= HERO ================= -->
+<!-- =================  ================= -->
 
-<section class="hero-section" id="accueil">
+<section class="-section" id="accueil">
 
-    <div class="hero-photo"></div>
-    <div class="hero-shade"></div>
+    <div class="-photo"></div>
+    <div class="-shade"></div>
 
-    <div class="container hero-content">
+    <div class="container -content">
 
-        <div class="hero-copy">
+        <div class="-copy">
 
             <div class="eyebrow">
                 <i class="bi bi-leaf-fill"></i>
@@ -152,13 +152,13 @@ $searchSubmitted = isset($_GET['depart'])
                 <span>à plusieurs.</span>
             </h1>
 
-            <p class="hero-lead">
+            <p class="-lead">
                 Trouvez votre prochain trajet, partagez les frais
                 et faites un geste pour la planète.
                 Simplement.
             </p>
 
-            <div class="hero-trust">
+            <div class="-trust">
 
                 <span>
                     <i class="bi bi-shield-check"></i>
