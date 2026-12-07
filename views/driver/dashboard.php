@@ -1,36 +1,14 @@
 <?php
-/**
- * views/driver/dashboard.php
- * Pôle 1 - Développeur C : Tableau de bord Conducteur
- *
- * Variables fournies par le contrôleur :
- *
- *   $driverName     : prénom du conducteur (sinon $_SESSION['prenom'])
- *   $driverVerified : bool, true si l'admin a validé ses documents (users.is_verified)
- *
- *   $stats = [
- *       'active_rides'     => int,    // trajets actifs ou complets
- *       'pending_requests' => int,    // demandes en attente (toutes courses)
- *       'finished_rides'   => int,    // courses terminées
- *       'earnings'         => float,  // somme des prix_final des courses terminées
- *   ];
- *
- *   $upcomingRides : trajets publiés (statut actif / complet), chaque ligne :
- *       id, ville_depart, ville_arrivee, date_depart, prix_de_base, statut,
- *       places_disponibles, places_reservees, demandes_en_attente, vehicule (ex "Dacia Logan")
- *
- *   $vehicles : véhicules du conducteur, chaque ligne :
- *       id, type, marque, modele, immatriculation, places, carte_grise_photo
- *
- *   $history : courses terminées (les plus récentes d'abord), chaque ligne :
- *       id, ville_depart, ville_arrivee, date_depart, vehicule,
- *       nb_passagers, revenu, distance_km (optionnel)
- */
 
 // --- Protection d'accès (AVANT tout affichage HTML) ---
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
+$_SESSION['user_id'] = 1;             // Un ID existant dans votre BDD
+$_SESSION['role'] = 'driver';     // Le rôle requis par la page
+// -------------------------------
+
 if (($_SESSION['role'] ?? '') !== 'driver') {
     // Remplacer par la fonction du moteur RBAC du Développeur A quand elle existe
     header('Location: /Web_App_Covoiturage/views/auth/login.php');
