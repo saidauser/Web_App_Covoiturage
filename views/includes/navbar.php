@@ -40,6 +40,7 @@ $co2Saved = $_SESSION['co2_total'] ?? '12.4';
 $currentUrl = $_SERVER['REQUEST_URI'] ?? '';
 $isHome = strpos($currentUrl, 'index.php') !== false || substr($currentUrl, -1) === '/';
 ?>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
 <header class="container pt-3">
     <nav class="navbar navbar-expand-lg bg-white rounded-pill shadow-sm px-4 py-2 border" style="border-color: #edf2ed !important;">
