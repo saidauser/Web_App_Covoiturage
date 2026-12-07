@@ -6,40 +6,32 @@ if (session_status() === PHP_SESSION_NONE) {
 require_once __DIR__ . '/../../config/constants.php';
 require_once __DIR__ . '/../../config/Database.php';
 
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+if (empty($_SESSION['csrf_token'])) {$_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $token = $_POST['csrf_token'] ?? '';
-    if (!hash_equals($_SESSION['csrf_token'], $token)) {
-        $error = "Jeton de sécurité invalide. Veuillez réessayer.";
+    $token =$_POST['csrf_token'] ?? '';
+    if (!hash_equals($_SESSION['csrf_token'], $token)) {$error = "Jeton de sécurité invalide. Veuillez réessayer.";
     } else {
         $email = trim((string) ($_POST['email'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
 
-        if ($email === '' || $password === '') {
-            $error = "Veuillez renseigner votre adresse e-mail et votre mot de passe.";
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $error = "Format d'adresse e-mail invalide.";
+        if ($email === '' || $password === '') {$error = "Veuillez renseigner votre adresse e-mail et votre mot de passe.";
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {$error = "Format d'adresse e-mail invalide.";
         } else {
             $db = Database::getInstance();
-            $stmt = $db->prepare("SELECT id, nom, prenom, email, password, role FROM users WHERE email = :email LIMIT 1");
-            $stmt->execute([':email' => $email]);
-            $user = $stmt->fetch();
+            $stmt =$db->prepare("SELECT id, nom, prenom, email, password, role FROM users WHERE email = :email LIMIT 1");
+            $stmt->execute([':email' =>$email]);
+            $user =$stmt->fetch();
 
-            if ($user && password_verify($password, (string) $user['password'])) {
+            if ($user && password_verify($password, (string)$user['password'])) {
                 session_regenerate_id(true);
-                $_SESSION['user_id'] = (int) $user['id'];
-                $_SESSION['role'] = (string) $user['role'];
-                $_SESSION['user_name'] = trim((string) $user['prenom'] . ' ' . (string) $user['nom']);
-                $_SESSION['user_email'] = (string) $user['email'];
+                $_SESSION['user_id'] = (int) $user['id'];$_SESSION['role'] = (string) $user['role'];$_SESSION['user_name'] = trim((string) $user['prenom'] . ' ' . (string)$user['nom']);
+                $_SESSION['user_email'] = (string)$user['email'];
 
-                if ($_SESSION['role'] === ROLE_ADMIN) {
-                    header('Location: /Web_App_Covoiturage/views/admin/dashboard.php');
-                } elseif ($_SESSION['role'] === ROLE_DRIVER) {
+                if ($_SESSION['role'] === ROLE_ADMIN) { header('Location: /Web_App_Covoiturage/views/admin/dashboard.php'); } elseif ($_SESSION['role'] === ROLE_DRIVER) {
                     header('Location: /Web_App_Covoiturage/views/driver/dashboard.php');
                 } else {
                     header('Location: /Web_App_Covoiturage/index.php');
@@ -51,10 +43,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-
-require_once __DIR__ . '/../includes/header.php';
 ?>
-<link rel="stylesheet" href="/Web_App_Covoiturage/assets/css/style.css">
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connexion — Covoiturage</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/Web_App_Covoiturage/assets/css/theme.css">
+    <link rel="stylesheet" href="/Web_App_Covoiturage/assets/css/style.css">
+</head>
+<body>
 
 <section class="dash-page">
     <div class="container" style="max-width: 480px;">
@@ -98,4 +98,6 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </section>
 
+</body>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
+</html>

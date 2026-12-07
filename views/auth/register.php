@@ -95,10 +95,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-
-require_once __DIR__ . '/../includes/header.php';
 ?>
-<link rel="stylesheet" href="/Web_App_Covoiturage/assets/css/style.css">
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inscription — Covoiturage</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/Web_App_Covoiturage/assets/css/theme.css">
+    <link rel="stylesheet" href="/Web_App_Covoiturage/assets/css/style.css">
+</head>
+<body>
 
 <section class="dash-page">
     <div class="container" style="max-width: 540px;">
@@ -181,4 +189,6 @@ require_once __DIR__ . '/../includes/header.php';
     </div>
 </section>
 
+</body>
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
+</html>
