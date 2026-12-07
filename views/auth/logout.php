@@ -1,24 +1,6 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 
-$_SESSION = [];
+require_once __DIR__ . '/../../controllers/AuthController.php';
 
-if (ini_get('session.use_cookies')) {
-    $params = session_get_cookie_params();
-    setcookie(
-        session_name(),
-        '',
-        time() - 42000,
-        $params['path'],
-        $params['domain'],
-        (bool) $params['secure'],
-        (bool) $params['httponly']
-    );
-}
-
-session_destroy();
-
-header('Location: /Web_App_Covoiturage/views/auth/login.php');
-exit;
+$authController = new AuthController();
+$authController->logout('/Web_App_Covoiturage/views/auth/login.php');

@@ -1,46 +1,15 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 
-require_once __DIR__ . '/../../config/constants.php';
-require_once __DIR__ . '/../../config/Database.php';
+require_once __DIR__ . '/../../controllers/AuthController.php';
 
-if (empty($_SESSION['csrf_token'])) {$_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-
+$authController = new AuthController();
+$csrfToken = $authController->getCsrfToken();
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $token =$_POST['csrf_token'] ?? '';
-    if (!hash_equals($_SESSION['csrf_token'], $token)) {$error = "Jeton de sécurité invalide. Veuillez réessayer.";
-    } else {
-        $email = trim((string) ($_POST['email'] ?? ''));
-        $password = (string) ($_POST['password'] ?? '');
-
-        if ($email === '' || $password === '') {$error = "Veuillez renseigner votre adresse e-mail et votre mot de passe.";
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {$error = "Format d'adresse e-mail invalide.";
-        } else {
-            $db = Database::getInstance();
-            $stmt =$db->prepare("SELECT id, nom, prenom, email, password, role FROM users WHERE email = :email LIMIT 1");
-            $stmt->execute([':email' =>$email]);
-            $user =$stmt->fetch();
-
-            if ($user && password_verify($password, (string)$user['password'])) {
-                session_regenerate_id(true);
-                $_SESSION['user_id'] = (int) $user['id'];$_SESSION['role'] = (string) $user['role'];$_SESSION['user_name'] = trim((string) $user['prenom'] . ' ' . (string)$user['nom']);
-                $_SESSION['user_email'] = (string)$user['email'];
-
-                if ($_SESSION['role'] === ROLE_ADMIN) { header('Location: /Web_App_Covoiturage/views/admin/dashboard.php'); } elseif ($_SESSION['role'] === ROLE_DRIVER) {
-                    header('Location: /Web_App_Covoiturage/views/driver/dashboard.php');
-                } else {
-                    header('Location: /Web_App_Covoiturage/index.php');
-                }
-                exit;
-            }
-
-            $error = "Identifiants incorrects.";
-        }
+    $result = $authController->login($_POST, (string) ($_POST['csrf_token'] ?? ''));
+    if (empty($result['success'])) {
+        $error = $result['error'] ?? 'Identifiants incorrects.';
     }
 }
 ?>
@@ -70,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
 
             <form method="POST" novalidate>
-                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
 
                 <div class="mb-3">
                     <label for="email" class="form-label fw-semibold small">Adresse e-mail</label>

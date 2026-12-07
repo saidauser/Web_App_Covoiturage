@@ -1,98 +1,15 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 
-require_once __DIR__ . '/../../config/constants.php';
-require_once __DIR__ . '/../../config/Database.php';
+require_once __DIR__ . '/../../controllers/AuthController.php';
 
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-
+$authController = new AuthController();
+$csrfToken = $authController->getCsrfToken();
 $error = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $token = $_POST['csrf_token'] ?? '';
-    if (!hash_equals($_SESSION['csrf_token'], $token)) {
-        $error = "Jeton de sécurité invalide. Veuillez réessayer.";
-    } else {
-        $nom = trim((string) ($_POST['nom'] ?? ''));
-        $prenom = trim((string) ($_POST['prenom'] ?? ''));
-        $email = trim((string) ($_POST['email'] ?? ''));
-        $telephone = trim((string) ($_POST['telephone'] ?? ''));
-        $password = (string) ($_POST['password'] ?? '');
-        $roleInput = (string) ($_POST['role'] ?? ROLE_PASSENGER);
-
-        $allowedRoles = [ROLE_PASSENGER, ROLE_DRIVER];
-        $role = in_array($roleInput, $allowedRoles, true) ? $roleInput : ROLE_PASSENGER;
-
-        if ($nom === '' || $prenom === '' || $email === '' || $password === '') {
-            $error = "Veuillez remplir tous les champs obligatoires.";
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $error = "Veuillez saisir une adresse e-mail valide.";
-        } elseif (strlen($password) < 8) {
-            $error = "Le mot de passe doit contenir au moins 8 caractères.";
-        } else {
-            $db = Database::getInstance();
-
-            $checkStmt = $db->prepare("SELECT id FROM users WHERE email = :email LIMIT 1");
-            $checkStmt->execute([':email' => $email]);
-
-            if ($checkStmt->fetch()) {
-                $error = "Un compte existe déjà avec cette adresse e-mail.";
-            } else {
-                $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-
-                $db->beginTransaction();
-                try {
-                    $insertUser = $db->prepare("
-                        INSERT INTO users (nom, prenom, email, telephone, password, role)
-                        VALUES (:nom, :prenom, :email, :telephone, :password, :role)
-                    ");
-                    $insertUser->execute([
-                        ':nom'       => $nom,
-                        ':prenom'    => $prenom,
-                        ':email'     => $email,
-                        ':telephone' => $telephone !== '' ? $telephone : null,
-                        ':password'  => $passwordHash,
-                        ':role'      => $role,
-                    ]);
-
-                    $newUserId = (int) $db->lastInsertId();
-
-                    if ($role === ROLE_DRIVER) {
-                        $insertDriver = $db->prepare("
-                            INSERT INTO drivers (user_id, is_verified) VALUES (:user_id, 0)
-                        ");
-                        $insertDriver->execute([':user_id' => $newUserId]);
-                    } else {
-                        $insertPassenger = $db->prepare("
-                            INSERT INTO passengers (user_id) VALUES (:user_id)
-                        ");
-                        $insertPassenger->execute([':user_id' => $newUserId]);
-                    }
-
-                    $db->commit();
-
-                    session_regenerate_id(true);
-                    $_SESSION['user_id'] = $newUserId;
-                    $_SESSION['role'] = $role;
-                    $_SESSION['user_name'] = trim($prenom . ' ' . $nom);
-                    $_SESSION['user_email'] = $email;
-
-                    if ($role === ROLE_DRIVER) {
-                        header('Location: /Web_App_Covoiturage/views/driver/dashboard.php');
-                    } else {
-                        header('Location: /Web_App_Covoiturage/index.php');
-                    }
-                    exit;
-                } catch (Throwable $e) {
-                    $db->rollBack();
-                    $error = "Erreur lors de la création du compte.";
-                }
-            }
-        }
+    $result = $authController->register($_POST, (string) ($_POST['csrf_token'] ?? ''));
+    if (empty($result['success'])) {
+        $error = $result['error'] ?? 'Erreur lors de la création du compte.';
     }
 }
 ?>
@@ -122,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
 
             <form method="POST" novalidate>
-                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
 
                 <div class="row g-3 mb-3">
                     <div class="col-sm-6">

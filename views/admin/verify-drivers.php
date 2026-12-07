@@ -1,66 +1,31 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-//$_SESSION['role'] = 'admin';
-//$_SESSION['user_id'] = 1;
 
-require_once __DIR__ . '/../../config/constants.php';
-require_once __DIR__ . '/../../config/Database.php';
-require_once __DIR__ . '/../../models/Notification.php';
+require_once __DIR__ . '/../../controllers/AdminController.php';
+require_once __DIR__ . '/../../controllers/AuthController.php';
 
-$currentRole = $_SESSION['role'] ?? ($_SESSION['user_role'] ?? null);
-if ($currentRole !== ROLE_ADMIN) {
-    header('Location: /Web_App_Covoiturage/index.php');
-    exit;
-}
+$adminController = new AdminController();
+$authController = new AuthController();
 
-$db = Database::getInstance();
-$notificationModel = new Notification();
+$adminController->requireAdmin('/Web_App_Covoiturage/views/auth/login.php');
+$csrfToken = $authController->getCsrfToken();
+
 $flashMessage = null;
 $flashType = 'success';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['driver_id'], $_POST['action'])) {
-    $driverId = (int) $_POST['driver_id'];
-    $action = $_POST['action'];
+    $moderationResult = $adminController->moderateDriver(
+        (int) $_POST['driver_id'],
+        (string) $_POST['action'],
+        (string) ($_POST['csrf_token'] ?? '')
+    );
 
-    if ($driverId > 0 && in_array($action, ['valider', 'rejeter'], true)) {
-        if ($action === 'valider') {
-            $stmt = $db->prepare("UPDATE drivers SET is_verified = 1 WHERE user_id = :user_id");
-            $stmt->execute([':user_id' => $driverId]);
-
-            $notificationModel->create(
-                $driverId,
-                'Compte conducteur validé',
-                'Vos justificatifs ont été validés par l\'administration. Vous pouvez publier des trajets.',
-                'alerte'
-            );
-            $flashMessage = "Le conducteur #$driverId a été validé.";
-        } else {
-            $stmt = $db->prepare("UPDATE drivers SET is_verified = 0 WHERE user_id = :user_id");
-            $stmt->execute([':user_id' => $driverId]);
-
-            $notificationModel->create(
-                $driverId,
-                'Documents refusés',
-                'Vos documents n\'ont pas été validés. Merci de vérifier votre permis et votre carte grise.',
-                'alerte'
-            );
-            $flashMessage = "Le dossier du conducteur #$driverId a été rejeté.";
-            $flashType = 'warning';
-        }
+    if ($moderationResult !== null) {
+        $flashMessage = $moderationResult['message'];
+        $flashType = $moderationResult['type'];
     }
 }
 
-$stmt = $db->query("
-    SELECT u.id, u.nom, u.prenom, u.email, u.telephone,
-           d.permis_numero, d.permis_photo, d.carte_grise_photo, d.is_verified, d.note_moyenne
-    FROM drivers d
-    INNER JOIN users u ON u.id = d.user_id
-    WHERE d.is_verified = 0
-    ORDER BY u.id DESC
-");
-$pendingDrivers = $stmt->fetchAll();
+$pendingDrivers = $adminController->getPendingDrivers();
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
@@ -156,6 +121,7 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
 
                             <form method="POST" class="d-flex gap-2">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
                                 <input type="hidden" name="driver_id" value="<?php echo (int) $driver['id']; ?>">
                                 <button type="submit" name="action" value="valider" class="btn-green flex-fill justify-content-center d-inline-flex align-items-center gap-2">
                                     <i class="bi bi-check-lg"></i> Valider

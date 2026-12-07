@@ -1,86 +1,16 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-//$_SESSION['role'] = 'admin';
-//$_SESSION['user_id'] = 1;
 
-require_once __DIR__ . '/../../config/constants.php';
-require_once __DIR__ . '/../../config/Database.php';
+require_once __DIR__ . '/../../controllers/AdminController.php';
 
-$currentRole = $_SESSION['role'] ?? ($_SESSION['user_role'] ?? null);
-if ($currentRole !== ROLE_ADMIN) {
-    header('Location: /Web_App_Covoiturage/index.php');
-    exit;
-}
+$adminController = new AdminController();
+$adminController->requireAdmin('/Web_App_Covoiturage/views/auth/login.php');
 
-$db = Database::getInstance();
-
-// KPI
-$totalUsers = (int) $db->query("SELECT COUNT(*) FROM users")->fetchColumn();
-$totalRides = (int) $db->query("SELECT COUNT(*) FROM rides")->fetchColumn();
-$pendingDrivers = (int) $db->query("SELECT COUNT(*) FROM drivers WHERE is_verified = 0")->fetchColumn();
-$totalVolume = (float) $db->query("SELECT COALESCE(SUM(montant), 0) FROM payments")->fetchColumn();
-
-// Répartition Voitures vs Motos
-$stmtVehicles = $db->query("
-    SELECT type_vehicule, COUNT(*) AS total
-    FROM vehicles
-    GROUP BY type_vehicule
-");
-$vehiclesData = [
-    VEHICLE_CAR  => 0,
-    VEHICLE_MOTO => 0,
-];
-foreach ($stmtVehicles->fetchAll() as $row) {
-    $type = (string) $row['type_vehicule'];
-    if (array_key_exists($type, $vehiclesData)) {
-        $vehiclesData[$type] = (int) $row['total'];
-    }
-}
-
-// Évolution des trajets sur les 7 derniers jours
-$stmtRidesWeek = $db->query("
-    SELECT DATE(created_at) AS jour, COUNT(*) AS total
-    FROM rides
-    WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-    GROUP BY DATE(created_at)
-    ORDER BY jour ASC
-");
-$ridesLabels = [];
-$ridesCounts = [];
-foreach ($stmtRidesWeek->fetchAll() as $row) {
-    $ridesLabels[] = (string) $row['jour'];
-    $ridesCounts[] = (int) $row['total'];
-}
-
-// Répartition financière simulée par statut de paiement
-$stmtPayments = $db->query("
-    SELECT statut, COALESCE(SUM(montant), 0) AS total_montant
-    FROM payments
-    GROUP BY statut
-");
-$paymentsByStatus = [
-    PAYMENT_BLOCKED  => 0.0,
-    PAYMENT_RELEASED => 0.0,
-    PAYMENT_REFUNDED => 0.0,
-];
-foreach ($stmtPayments->fetchAll() as $row) {
-    $status = (string) $row['statut'];
-    if (array_key_exists($status, $paymentsByStatus)) {
-        $paymentsByStatus[$status] = (float) $row['total_montant'];
-    }
-}
-
-$dashboardPayload = [
-    'ridesLabels'     => $ridesLabels,
-    'ridesCounts'     => $ridesCounts,
-    'voiture'         => $vehiclesData[VEHICLE_CAR],
-    'moto'            => $vehiclesData[VEHICLE_MOTO],
-    'paymentBlocked'  => $paymentsByStatus[PAYMENT_BLOCKED],
-    'paymentReleased' => $paymentsByStatus[PAYMENT_RELEASED],
-    'paymentRefunded' => $paymentsByStatus[PAYMENT_REFUNDED],
-];
+$dashboardData = $adminController->getDashboardData();
+$totalUsers = (int) $dashboardData['totalUsers'];
+$totalRides = (int) $dashboardData['totalRides'];
+$pendingDrivers = (int) $dashboardData['pendingDrivers'];
+$totalVolume = (float) $dashboardData['totalVolume'];
+$dashboardPayload = $dashboardData['chartPayload'];
 
 require_once __DIR__ . '/../includes/header.php';
 ?>
