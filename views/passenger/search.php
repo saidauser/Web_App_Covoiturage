@@ -1,0 +1,178 @@
+<?php
+require_once __DIR__ . '/_init.php';
+
+$filters = [
+    'depart'  => trim((string) ($_GET['depart'] ?? '')),
+    'arrivee' => trim((string) ($_GET['arrivee'] ?? '')),
+    'date'    => (string) ($_GET['date'] ?? ''),
+    'type'    => in_array($_GET['type'] ?? '', ['voiture', 'moto'], true) ? $_GET['type'] : 'tous',
+    'femmes'  => !empty($_GET['femmes']),
+];
+
+$sql = "SELECT r.*, v.type_vehicule, v.marque, v.modele, v.casque_fourni,
+               u.prenom, u.nom, u.photo, d.note_moyenne, d.is_verified
+        FROM rides r
+        JOIN vehicles v ON v.id = r.vehicle_id
+        JOIN users u    ON u.id = r.driver_id
+        JOIN drivers d  ON d.user_id = r.driver_id
+        WHERE r.statut = 'actif' AND r.places_restantes > 0 AND r.date_depart > NOW()";
+$params = [];
+
+if ($filters['depart'] !== '') {
+    $sql .= " AND r.ville_depart LIKE :depart";
+    $params[':depart'] = '%' . $filters['depart'] . '%';
+}
+if ($filters['arrivee'] !== '') {
+    $sql .= " AND r.ville_arrivee LIKE :arrivee";
+    $params[':arrivee'] = '%' . $filters['arrivee'] . '%';
+}
+if (DateTime::createFromFormat('Y-m-d', $filters['date']) !== false) {
+    $sql .= " AND DATE(r.date_depart) = :date";
+    $params[':date'] = $filters['date'];
+}
+if ($filters['type'] !== 'tous') {
+    $sql .= " AND v.type_vehicule = :type";
+    $params[':type'] = $filters['type'];
+}
+if ($filters['femmes']) {
+    $sql .= " AND r.pref_femmes_uniquement = 1";
+}
+$sql .= " ORDER BY r.date_depart ASC LIMIT 50";
+
+$stmt = $pdo->prepare($sql);
+$stmt->execute($params);
+$rides = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$bagageLabels = ['aucun' => 'Sans bagage', 'petit' => 'Petit bagage', 'moyen' => 'Bagage moyen', 'grand' => 'Grand bagage'];
+$flash = takeFlash();
+
+$pageTitle = 'Rechercher un trajet';
+include __DIR__ . '/../includes/header.php';
+//include __DIR__ . '/../includes/navbar.php';
+?>
+<link rel="stylesheet" href="../../assets/css/passenger.css">
+
+<main class="px-page">
+    <div class="container">
+        <?php passengerNav('search', $me); ?>
+
+        <?php if ($flash): ?>
+            <div class="alert alert-<?= h($flash['type']) ?> px-alert" role="alert"><?= h($flash['message']) ?></div>
+        <?php endif; ?>
+
+        <header class="px-head">
+            <span class="section-label"><i class="bi bi-signpost-split" aria-hidden="true"></i> TROUVER UN TRAJET</span>
+            <h1>Où allez-vous aujourd&apos;hui ?</h1>
+        </header>
+
+        <form class="px-filters" method="get" action="search.php" role="search">
+            <div class="field-input">
+                <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
+                <label class="visually-hidden" for="f-depart">Ville de départ</label>
+                <input id="f-depart" type="text" name="depart" placeholder="Départ" value="<?= h($filters['depart']) ?>" autocomplete="address-level2">
+            </div>
+            <div class="field-input">
+                <i class="bi bi-flag-fill" aria-hidden="true"></i>
+                <label class="visually-hidden" for="f-arrivee">Ville d&apos;arrivée</label>
+                <input id="f-arrivee" type="text" name="arrivee" placeholder="Arrivée" value="<?= h($filters['arrivee']) ?>" autocomplete="address-level2">
+            </div>
+            <div class="field-input">
+                <i class="bi bi-calendar3" aria-hidden="true"></i>
+                <label class="visually-hidden" for="f-date">Date du voyage</label>
+                <input id="f-date" type="date" name="date" value="<?= h($filters['date']) ?>" min="<?= date('Y-m-d') ?>">
+            </div>
+
+            <fieldset class="px-segmented">
+                <legend class="visually-hidden">Type de véhicule</legend>
+                <?php foreach (['tous' => ['bi-grid', 'Tous'], 'voiture' => ['bi-car-front-fill', 'Voitures'], 'moto' => ['bi-scooter', 'Motos']] as $val => [$icon, $label]): ?>
+                    <input type="radio" class="btn-check" name="type" id="type-<?= $val ?>" value="<?= $val ?>" <?= $filters['type'] === $val ? 'checked' : '' ?>>
+                    <label for="type-<?= $val ?>"><i class="bi <?= $icon ?>" aria-hidden="true"></i><?= $label ?></label>
+                <?php endforeach; ?>
+            </fieldset>
+
+            <div class="form-check form-switch px-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="f-femmes" name="femmes" value="1" <?= $filters['femmes'] ? 'checked' : '' ?>>
+                <label class="form-check-label" for="f-femmes">Entre femmes uniquement</label>
+            </div>
+
+            <button type="submit" class="search-submit"><i class="bi bi-search me-2" aria-hidden="true"></i>Rechercher</button>
+        </form>
+
+        <p class="px-count" aria-live="polite">
+            <?= count($rides) ?> trajet<?= count($rides) > 1 ? 's' : '' ?> disponible<?= count($rides) > 1 ? 's' : '' ?>
+        </p>
+
+        <?php if (!$rides): ?>
+            <div class="px-empty">
+                <i class="bi bi-compass" aria-hidden="true"></i>
+                <h2>Aucun trajet ne correspond</h2>
+                <p>Essayez une autre date ou élargissez vos filtres.</p>
+                <a href="search.php" class="btn-outline-login">Réinitialiser les filtres</a>
+            </div>
+        <?php else: ?>
+            <div class="px-grid">
+                <?php foreach ($rides as $ride):
+                    $isMoto = $ride['type_vehicule'] === 'moto';
+                    $co2 = round((float) $ride['distance_km'] * ($isMoto ? 0.08 : 0.12), 1);
+                ?>
+                    <article class="px-card">
+                        <div class="px-card-top">
+                            <div class="px-route">
+                                <div class="px-route-line" aria-hidden="true"><span></span><span></span></div>
+                                <div>
+                                    <p class="px-city"><?= h($ride['ville_depart']) ?></p>
+                                    <p class="px-city"><?= h($ride['ville_arrivee']) ?></p>
+                                </div>
+                            </div>
+                            <div class="px-price">
+                                <strong><?= mad((float) $ride['prix_de_base']) ?></strong>
+                                <small>par place</small>
+                            </div>
+                        </div>
+
+                        <p class="px-meta">
+                            <i class="bi bi-clock" aria-hidden="true"></i> <?= h(frDate($ride['date_depart'])) ?>
+                            <span aria-hidden="true">·</span> <?= number_format((float) $ride['distance_km'], 0) ?> km
+                            <span aria-hidden="true">·</span> <?= (int) $ride['places_restantes'] ?> place<?= $ride['places_restantes'] > 1 ? 's' : '' ?>
+                        </p>
+
+                        <ul class="px-badges">
+                            <?php if (!$ride['pref_fumeur']): ?><li><i class="bi bi-slash-circle" aria-hidden="true"></i>Non-fumeur</li><?php endif; ?>
+                            <?php if ($ride['pref_musique']): ?><li><i class="bi bi-music-note-beamed" aria-hidden="true"></i>Musique</li><?php endif; ?>
+                            <?php if ($ride['pref_animaux']): ?><li><i class="bi bi-heart" aria-hidden="true"></i>Animaux OK</li><?php endif; ?>
+                            <li><i class="bi bi-suitcase2" aria-hidden="true"></i><?= h($bagageLabels[$ride['taille_bagage']] ?? '') ?></li>
+                            <?php if ($ride['pref_femmes_uniquement']): ?><li><i class="bi bi-gender-female" aria-hidden="true"></i>Entre femmes</li><?php endif; ?>
+                            <?php if ($isMoto && $ride['casque_fourni']): ?><li><i class="bi bi-shield-check" aria-hidden="true"></i>Casque fourni</li><?php endif; ?>
+                            <li class="is-eco"><i class="bi bi-tree-fill" aria-hidden="true"></i>-<?= number_format($co2, 1, ',', '') ?> kg CO<sub>2</sub></li>
+                        </ul>
+
+                        <div class="px-driver">
+                            <img src="<?= avatarUrl($ride['photo']) ?>" alt="" width="44" height="44">
+                            <div>
+                                <p class="px-driver-name">
+                                    <?= h($ride['prenom'] . ' ' . mb_substr($ride['nom'], 0, 1) . '.') ?>
+                                    <?php if ($ride['is_verified']): ?><i class="bi bi-patch-check-fill text-success" aria-label="Conducteur vérifié"></i><?php endif; ?>
+                                </p>
+                                <p class="px-driver-sub">
+                                    <i class="bi bi-star-fill" aria-hidden="true"></i> <?= number_format((float) $ride['note_moyenne'], 1, ',', '') ?>
+                                    <span aria-hidden="true">·</span>
+                                    <i class="bi <?= $isMoto ? 'bi-scooter' : 'bi-car-front-fill' ?>" aria-hidden="true"></i>
+                                    <?= h($ride['marque'] . ' ' . $ride['modele']) ?>
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="px-actions">
+                            <a href="ride-details.php?id=<?= (int) $ride['id'] ?>&amp;negocier=1" class="btn-outline-login">
+                                <i class="bi bi-lightning-charge" aria-hidden="true"></i> Proposer mon prix
+                            </a>
+                            <a href="ride-details.php?id=<?= (int) $ride['id'] ?>#reserver" class="btn-green">Réserver direct</a>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </div>
+</main>
+
+<?php include __DIR__ . '/../includes/footer.php'; ?>
