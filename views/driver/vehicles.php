@@ -4,6 +4,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 
+// Solution Temporaire
 $_SESSION['user_id'] = 1;             // Un ID existant dans votre BDD
 $_SESSION['role'] = 'driver';     // Le rôle requis par la page
 // -------------------------------
