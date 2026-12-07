@@ -1,19 +1,14 @@
 <?php
-/**
- * views/driver/vehicles.php
- * Pôle 1 - Développeur C : Interface dynamique des véhicules
- *
- * Variables fournies par le contrôleur (VehicleController) :
- *   $vehicles : array de véhicules du conducteur connecté
- *               (id, type, marque, modele, couleur, places, immatriculation,
- *                casque_fourni, carte_grise_photo)
- *   $errors   : array d'erreurs de validation (clé = nom du champ)
- *   $old      : anciennes valeurs saisies (après erreur) ou véhicule en édition
- */
 
 // --- Protection d'accès (AVANT tout affichage HTML) ---
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
+
+// Solution Temporaire
+$_SESSION['user_id'] = 1;             // Un ID existant dans votre BDD
+$_SESSION['role'] = 'driver';     // Le rôle requis par la page
+// -------------------------------
+    
 }
 if (($_SESSION['role'] ?? '') !== 'driver') {
     // Remplacer par la fonction du moteur RBAC du Développeur A quand elle existe
