@@ -3,49 +3,64 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-require_once __DIR__ . '/../../controllers/NotificationController.php';
-require_once __DIR__ . '/../../controllers/AuthController.php';
+require_once __DIR__ . '/../../config/Database.php';
 
-$notificationController = new NotificationController();
-$authController = new AuthController();
-$csrfToken = $authController->getCsrfToken();
+$isLogged = !empty($_SESSION['user_id']);
+$userId   = $isLogged ? (int) $_SESSION['user_id'] : 0;
+$role     = $_SESSION['role'] ?? '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['notif_action'])) {
-    $notifAction = (string) $_POST['notif_action'];
-    $notifToken = (string) ($_POST['csrf_token'] ?? '');
+// Valeurs par défaut
+$userName  = 'Mon Compte';
+$userPhoto = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80';
+$co2Saved  = 0.0;
 
-    if ($notifAction === 'mark_all_read') {
-        $notificationController->markAllAsRead($notifToken);
-    } elseif ($notifAction === 'mark_read' && isset($_POST['notification_id'])) {
-        $notificationController->markAsRead((int) $_POST['notification_id'], $notifToken);
+// SI CONNECTÉ : CHARGEMENT DYNAMIQUE DEPUIS MYSQL
+if ($isLogged && $userId > 0) {
+    $db = Database::getInstance();
+
+    // 1. Récupération du vrai nom, prénom et photo
+    $stmtUser = $db->prepare("SELECT nom, prenom, photo, role FROM users WHERE id = :id LIMIT 1");
+    $stmtUser->execute([':id' => $userId]);
+    $userRow = $stmtUser->fetch();
+
+    if ($userRow) {
+        $role = $userRow['role'] ?: $role;
+        $_SESSION['role'] = $role;
+
+        $prenom = $userRow['prenom'] ?? '';
+        $nom    = $userRow['nom'] ?? '';
+        $userName = trim($prenom . ' ' . $nom) ?: 'Mon Compte';
+
+        if (!empty($userRow['photo']) && file_exists(__DIR__ . '/../../uploads/avatars/' . $userRow['photo'])) {
+            $userPhoto = '/Web_App_Covoiturage/uploads/avatars/' . rawurlencode($userRow['photo']);
+        }
     }
 
-    $currentUri = $_SERVER['REQUEST_URI'] ?? '/Web_App_Covoiturage/index.php';
-    $safeRedirect = filter_var($currentUri, FILTER_SANITIZE_URL);
-    if (!is_string($safeRedirect) || $safeRedirect === '' || str_starts_with($safeRedirect, '//')) {
-        $safeRedirect = '/Web_App_Covoiturage/index.php';
+    // 2. Récupération du vrai dégagement CO2 selon le rôle
+    if ($role === 'passenger') {
+        $stmtCo2 = $db->prepare("SELECT co2_economise_total FROM passengers WHERE user_id = :id LIMIT 1");
+        $stmtCo2->execute([':id' => $userId]);
+        $co2Saved = (float) ($stmtCo2->fetchColumn() ?: 0.0);
+    } elseif ($role === 'driver') {
+        $stmtCo2 = $db->prepare("SELECT co2_economise_total FROM drivers WHERE user_id = :id LIMIT 1");
+        $stmtCo2->execute([':id' => $userId]);
+        $co2Saved = (float) ($stmtCo2->fetchColumn() ?: 0.0);
     }
-    header('Location: ' . $safeRedirect);
-    exit;
 }
 
-$navbarNotifData = $notificationController->getNavbarData(5);
-$currentNotifUserId = (int) $navbarNotifData['userId'];
-$unreadNotificationsCount = (int) $navbarNotifData['unreadCount'];
-$latestNotifications = $navbarNotifData['notifications'];
+// Détection dynamique et automatique de la page actuelle
+$currentPage = basename($_SERVER['SCRIPT_NAME']);
 
-$isLogged = $authController->isAuthenticated();
-$userName = $_SESSION['prenom'] ?? $_SESSION['nom'] ?? $_SESSION['user_name'] ?? 'Salma Chraibi';
-$co2Saved = $_SESSION['co2_total'] ?? '12.4';
-$currentUrl = $_SERVER['REQUEST_URI'] ?? '';
-$isHome = strpos($currentUrl, 'index.php') !== false || substr($currentUrl, -1) === '/';
+// Fonction pour attribuer automatiquement la bonne classe CSS (active ou normale)
+function activeClass(bool $condition): string {
+    return $condition ? 'active-pill fw-bold' : 'text-secondary hover-pill fw-semibold';
+}
 ?>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
 <header class="container pt-3">
-    <nav class="navbar navbar-expand-lg bg-white rounded-pill shadow-sm px-4 py-2 border" style="border-color: #edf2ed !important;">
+    <nav class="navbar navbar-expand-lg bg-white rounded-pill shadow-sm px-4 py-2 border position-relative" style="border-color: #edf2ed !important;">
         
-        <!-- 1. GAUCHE : LE VRAI LOGO AVEC L'ÉCLAIR BLANC SVG -->
+        <!-- 1. LE VRAI LOGO AVEC L'ÉCLAIR BLANC SVG -->
         <a class="navbar-brand d-flex align-items-center gap-2 text-decoration-none me-3" href="/Web_App_Covoiturage/index.php">
             <div class="d-inline-flex align-items-center justify-content-center shadow-sm" 
                  style="width: 38px; height: 38px; background-color: #10723a; border-radius: 11px;">
@@ -66,110 +81,122 @@ $isHome = strpos($currentUrl, 'index.php') !== false || substr($currentUrl, -1) 
 
         <div class="collapse navbar-collapse" id="appNav">
             
-            <!-- 2. MILIEU : UNIQUEMENT LES 2 LIENS COMMUNS À TOUT LE MONDE -->
-            <ul class="navbar-nav me-auto align-items-lg-center gap-2">
+            <!-- 2. LIENS DYNAMIQUES AVEC DÉTECTION DU CLIC / DE LA PAGE ACTUELLE -->
+            <ul class="navbar-nav me-auto align-items-lg-center gap-1">
+                
+
+                <!-- A. SI L'UTILISATEUR EST UN PASSAGER -->
+                <?php if ($isLogged && $role === 'passenger'): ?>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'search.php' || $currentPage === 'ride-details.php') ?>" 
+                           href="/Web_App_Covoiturage/views/passenger/search.php">
+                            Trouver un trajet
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'my-bookings.php') ?>" 
+                           href="/Web_App_Covoiturage/views/passenger/my-bookings.php">
+                            Mes réservations
+                        </a>
+                    </li>
+
+                <!-- B. SI L'UTILISATEUR EST UN CONDUCTEUR -->
+                <?php elseif ($isLogged && $role === 'driver'): ?>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'publish-ride.php') ?>" 
+                           href="/Web_App_Covoiturage/views/driver/publish-ride.php">
+                            Publier un trajet
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'vehicles.php') ?>" 
+                           href="/Web_App_Covoiturage/views/driver/vehicles.php">
+                            Mes véhicules
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'ride-requests.php') ?>" 
+                           href="/Web_App_Covoiturage/views/driver/ride-requests.php">
+                            Demandes reçues
+                        </a>
+                    </li>
+
+                <!-- C. SI L'UTILISATEUR EST UN ADMINISTRATEUR -->
+                <?php elseif ($isLogged && $role === 'admin'): ?>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'dashboard.php') ?>" 
+                           href="/Web_App_Covoiturage/views/admin/dashboard.php">
+                            Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'verify-drivers.php') ?>" 
+                           href="/Web_App_Covoiturage/views/admin/verify-drivers.php">
+                            Vérifier permis
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'users.php') ?>" 
+                           href="/Web_App_Covoiturage/views/admin/users.php">
+                            Utilisateurs
+                        </a>
+                    </li>
+
+                <!-- D. SI VISITEUR NON CONNECTÉ -->
+                <?php else: ?>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'search.php') ?>" 
+                           href="/Web_App_Covoiturage/views/passenger/search.php">
+                            Trajets
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'publish-ride.php') ?>" 
+                           href="/Web_App_Covoiturage/views/driver/publish-ride.php">
+                            Offrir un trajet
+                        </a>
+                    </li>
+                <?php endif; ?>
+
                 <li class="nav-item">
-                    <a class="nav-link px-3 py-1 rounded-pill fw-semibold <?= $isHome ? 'active-pill' : 'text-secondary hover-pill' ?>" 
-                       href="/Web_App_Covoiturage/index.php">
-                        Accueil
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link px-3 py-1 rounded-pill fw-semibold text-secondary hover-pill" 
+                    <a class="nav-link px-3 py-1 rounded-pill text-secondary hover-pill fw-semibold" 
                        href="/Web_App_Covoiturage/index.php#how-it-works">
                         Comment ça marche
                     </a>
                 </li>
             </ul>
 
-            <!-- 3. DROITE : BADGE CO2, CLOCHE & PROFIL (POUR TOUS LES UTILISATEURS CONNECTÉS) -->
-            <div class="d-flex align-items-center gap-3 mt-3 mt-lg-0">
+            <!-- 3. ACTIONS À DROITE : CO2, CLOCHE & PROFIL DYNAMIQUES -->
+            <div class="d-flex align-items-center gap-3 ms-auto mt-3 mt-lg-0">
                 
                 <?php if ($isLogged): ?>
-                    <!-- Badge CO2 Écologique pour tout le monde -->
+                    <!-- Badge CO2 Écologique Réel -->
                     <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 rounded-pill" style="background: #e8f5e9; border: 1px solid #c8e6c9;">
-                        <span class="small fw-bold text-success">+<?= htmlspecialchars((string) $co2Saved, ENT_QUOTES, 'UTF-8') ?> kg CO₂</span>
+                        <span class="small fw-bold text-success">+<?= number_format((float) $co2Saved, 1, ',', ' ') ?> kg CO₂</span>
                     </div>
 
                     <!-- Cloche de Notifications -->
-                    <?php if ($currentNotifUserId > 0): ?>
-                        <div class="dropdown">
-                            <button type="button"
-                                    class="btn btn-light rounded-circle p-2 border position-relative d-flex align-items-center justify-content-center shadow-none"
-                                    style="width: 38px; height: 38px;"
-                                    data-bs-toggle="dropdown"
-                                    aria-expanded="false"
-                                    aria-label="Notifications">
-                                <i class="bi bi-bell text-secondary"></i>
-                                <?php if ($unreadNotificationsCount > 0): ?>
-                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 0.65rem;">
-                                        <?= $unreadNotificationsCount ?>
-                                    </span>
-                                <?php endif; ?>
-                            </button>
+                    <a href="#" class="btn btn-light rounded-circle p-2 border position-relative d-flex align-items-center justify-content-center shadow-none" style="width: 38px; height: 38px;">
+                        <i class="bi bi-bell text-secondary"></i>
+                        <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-white rounded-circle"></span>
+                    </a>
 
-                            <div class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 p-3 mt-2" style="min-width: 310px;">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <span class="fw-bold small text-dark">Notifications</span>
-                                    <?php if ($unreadNotificationsCount > 0): ?>
-                                        <form method="POST" class="m-0">
-                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-                                            <input type="hidden" name="notif_action" value="mark_all_read">
-                                            <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none" style="color: #10723a;">
-                                                Tout marquer lu
-                                            </button>
-                                        </form>
-                                    <?php endif; ?>
-                                </div>
-
-                                <?php if (empty($latestNotifications)): ?>
-                                    <div class="text-secondary small py-2">Aucune notification pour le moment.</div>
-                                <?php else: ?>
-                                    <div class="list-group list-group-flush">
-                                        <?php foreach ($latestNotifications as $notif): ?>
-                                            <?php $isUnread = empty($notif['is_read']) && empty($notif['lu']); ?>
-                                            <div class="list-group-item px-0 py-2 <?= $isUnread ? 'fw-semibold' : '' ?>">
-                                                <div class="small text-dark">
-                                                    <?= htmlspecialchars((string) ($notif['titre'] ?? 'Notification'), ENT_QUOTES, 'UTF-8') ?>
-                                                </div>
-                                                <div class="small text-secondary">
-                                                    <?= htmlspecialchars((string) ($notif['message'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
-                                                </div>
-                                                <?php if ($isUnread && isset($notif['id'])): ?>
-                                                    <form method="POST" class="mt-1">
-                                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
-                                                        <input type="hidden" name="notif_action" value="mark_read">
-                                                        <input type="hidden" name="notification_id" value="<?= (int) $notif['id'] ?>">
-                                                        <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none" style="color: #10723a;">
-                                                            Marquer comme lu
-                                                        </button>
-                                                    </form>
-                                                <?php endif; ?>
-                                            </div>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-
-                    <!-- Menu Profil Déroulant -->
+                    <!-- Menu Profil Déroulant avec Vrai Nom et Vraie Photo -->
                     <div class="dropdown">
                         <a href="#" class="d-flex align-items-center gap-2 text-decoration-none dropdown-toggle" data-bs-toggle="dropdown">
-                            <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=80&q=80" 
+                            <img src="<?= htmlspecialchars($userPhoto, ENT_QUOTES, 'UTF-8') ?>" 
                                  class="rounded-circle border border-2 border-success" 
                                  style="width: 38px; height: 38px; object-fit: cover;" alt="Profil">
-                            <span class="fw-bold small text-dark d-none d-xl-inline"><?= htmlspecialchars((string) $userName, ENT_QUOTES, 'UTF-8') ?></span>
+                            <span class="fw-bold small text-dark d-none d-xl-inline"><?= htmlspecialchars($userName, ENT_QUOTES, 'UTF-8') ?></span>
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 p-2 mt-2">
                             <li><a class="dropdown-item rounded-3 small py-2" href="/Web_App_Covoiturage/views/profile/index.php"><i class="bi bi-person me-2"></i>Mon Profil</a></li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item rounded-3 small py-2 text-danger" href="/Web_App_Covoiturage/views/auth/logout.php"><i class="bi bi-box-arrow-right me-2"></i>Déconnexion</a></li>
+                            <li><a class="dropdown-item rounded-3 small py-2 text-danger" href="/Web_App_Covoiturage/controllers/AuthController.php?action=logout"><i class="bi bi-box-arrow-right me-2"></i>Déconnexion</a></li>
                         </ul>
                     </div>
 
                 <?php else: ?>
-                    <!-- Si visiteur non connecté -->
                     <a href="/Web_App_Covoiturage/views/auth/login.php" class="btn btn-outline-secondary rounded-pill px-4 btn-sm fw-bold">Connexion</a>
                     <a href="/Web_App_Covoiturage/views/auth/register.php" class="btn text-white rounded-pill px-4 btn-sm fw-bold" style="background-color: #14532d;">Inscription</a>
                 <?php endif; ?>
@@ -181,10 +208,13 @@ $isHome = strpos($currentUrl, 'index.php') !== false || substr($currentUrl, -1) 
 </header>
 
 <style>
+/* Style actif vert pastel doux InDrive */
 .active-pill {
     background-color: #e8f5e9 !important;
     color: #14532d !important;
 }
+
+/* Style au survol pour les boutons inactifs */
 .hover-pill:hover {
     color: #14532d !important;
     background-color: #f8faf8;

@@ -48,7 +48,7 @@ $flash = takeFlash();
 
 $pageTitle = 'Rechercher un trajet';
 include __DIR__ . '/../includes/header.php';
-//include __DIR__ . '/../includes/navbar.php';
+
 ?>
 <link rel="stylesheet" href="../../assets/css/passenger.css">
 

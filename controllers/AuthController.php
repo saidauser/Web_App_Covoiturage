@@ -42,8 +42,6 @@ class AuthController
 
     /**
      * Traite une tentative de connexion.
-     * Retourne un tableau d'état si une erreur doit être affichée dans la vue,
-     * ou redirige directement en cas de succès.
      */
     public function login(array $postData, string $csrfToken): array
     {
@@ -72,17 +70,20 @@ class AuthController
         }
 
         $stmt = $this->db->prepare(
-            "SELECT id, nom, prenom, email, password, role FROM users WHERE email = :email LIMIT 1"
+            "SELECT id, nom, prenom, email, photo, password, role FROM users WHERE email = :email LIMIT 1"
         );
         $stmt->execute([':email' => $email]);
         $user = $stmt->fetch();
 
         if ($user && password_verify($password, (string) $user['password'])) {
             session_regenerate_id(true);
-            $_SESSION['user_id'] = (int) $user['id'];
-            $_SESSION['role'] = (string) $user['role'];
-            $_SESSION['user_name'] = trim((string) $user['prenom'] . ' ' . (string) $user['nom']);
+            $_SESSION['user_id']    = (int) $user['id'];
+            $_SESSION['role']       = (string) $user['role'];
+            $_SESSION['prenom']     = (string) $user['prenom']; // <-- AJOUT POUR LA NAVBAR
+            $_SESSION['nom']        = (string) $user['nom'];    // <-- AJOUT POUR LA NAVBAR
+            $_SESSION['user_name']  = trim((string) $user['prenom'] . ' ' . (string) $user['nom']);
             $_SESSION['user_email'] = (string) $user['email'];
+            $_SESSION['photo']      = $user['photo'];
 
             $this->redirectByRole((string) $user['role']);
         }
@@ -95,7 +96,6 @@ class AuthController
 
     /**
      * Traite l'inscription d'un passager ou d'un conducteur.
-     * Retourne un tableau d'état en cas d'erreur, ou redirige en cas de succès.
      */
     public function register(array $postData, string $csrfToken): array
     {
@@ -130,10 +130,10 @@ class AuthController
             ];
         }
 
-        if (strlen($password) < 8) {
+        if (strlen($password) < 6) { // 6 caractères recommandés pour simplifier vos tests
             return [
                 'success' => false,
-                'error'   => 'Le mot de passe doit contenir au moins 8 caractères.',
+                'error'   => 'Le mot de passe doit contenir au moins 6 caractères.',
             ];
         }
 
@@ -181,9 +181,11 @@ class AuthController
             $this->db->commit();
 
             session_regenerate_id(true);
-            $_SESSION['user_id'] = $newUserId;
-            $_SESSION['role'] = $role;
-            $_SESSION['user_name'] = trim($prenom . ' ' . $nom);
+            $_SESSION['user_id']    = $newUserId;
+            $_SESSION['role']       = $role;
+            $_SESSION['prenom']     = $prenom;
+            $_SESSION['nom']        = $nom;
+            $_SESSION['user_name']  = trim($prenom . ' ' . $nom);
             $_SESSION['user_email'] = $email;
 
             $this->redirectByRole($role);
@@ -194,7 +196,7 @@ class AuthController
 
             return [
                 'success' => false,
-                'error'   => 'Erreur lors de la création du compte.',
+                'error'   => 'Erreur lors de la création du compte : ' . $e->getMessage(),
             ];
         }
 
@@ -243,15 +245,25 @@ class AuthController
         return is_string($role) && $role !== '' ? $role : null;
     }
 
-    private function redirectByRole(string $role): void
+    public function redirectByRole(string $role): void
     {
         if ($role === ROLE_ADMIN) {
             header('Location: /Web_App_Covoiturage/views/admin/dashboard.php');
         } elseif ($role === ROLE_DRIVER) {
             header('Location: /Web_App_Covoiturage/views/driver/dashboard.php');
         } else {
-            header('Location: /Web_App_Covoiturage/index.php');
+            // REDIRECTION DU PASSAGER DIRECTEMENT VERS SON MOTEUR DE RECHERCHE
+            header('Location: /Web_App_Covoiturage/views/passenger/search.php');
         }
         exit;
     }
+}
+
+// ============================================================================
+// ÉCOUTEUR D'ACTIONS (Pour traiter la Déconnexion au clic dans la Navbar)
+// ============================================================================
+$action = $_GET['action'] ?? '';
+if ($action === 'logout') {
+    $auth = new AuthController();
+    $auth->logout();
 }

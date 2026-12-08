@@ -6,10 +6,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-// --- AJOUTEZ CECI TEMPORAIREMENT POUR VOS TESTS LOCAUX ---
-$_SESSION['user_id'] = 1;             // Un ID existant dans votre BDD
-$_SESSION['role'] = 'passenger';     // Le rôle requis par la page
-// ---------------------------------------------------------
+
 
 if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'passenger') {
     header('Location: ../auth/login.php');
@@ -74,26 +71,16 @@ function passengerNav(string $active, array $me): void
         'bookings' => ['my-bookings.php', 'bi-ticket-perforated', 'Mes réservations'],
     ];
     ?>
-    <div class="px-toolbar">
+    <div class="px-toolbar mb-4">
         <nav class="px-tabs" aria-label="Espace passager">
             <?php foreach ($tabs as $key => [$href, $icon, $label]): ?>
                 <a href="<?= $href ?>" class="px-tab<?= $active === $key ? ' active' : '' ?>"
                    <?= $active === $key ? 'aria-current="page"' : '' ?>>
-                    <i class="bi <?= $icon ?>" aria-hidden="true"></i><?= $label ?>
+                    <i class="bi <?= $icon ?> me-1" aria-hidden="true"></i><?= $label ?>
                 </a>
             <?php endforeach; ?>
         </nav>
-        <div class="px-me">
-            <span class="px-pill px-pill-eco">
-                <i class="bi bi-tree-fill" aria-hidden="true"></i>
-                <?= number_format((float) $me['co2_economise_total'], 1, ',', ' ') ?> kg CO<sub>2</sub> économisés
-            </span>
-            <a href="../profile/notifications.php" class="px-icon-btn" aria-label="Notifications (<?= (int) $me['unread'] ?> non lues)">
-                <i class="bi bi-bell" aria-hidden="true"></i>
-                <?php if ((int) $me['unread'] > 0): ?><span class="px-dot" aria-hidden="true"></span><?php endif; ?>
-            </a>
-            <img src="<?= avatarUrl($me['photo']) ?>" alt="" class="px-avatar" width="40" height="40">
-        </div>
     </div>
     <?php
 }
+        
