@@ -4,6 +4,13 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/../../config/Database.php';
+// Ajoute ceci tout en haut de ton navbar.php
+require_once __DIR__ . '/../../controllers/NotificationController.php';
+
+$notifCtrl = new NotificationController();
+$notifData = $notifCtrl->getNavbarData(5); // Récupère les 5 dernières
+$unreadCount = $notifData['unreadCount'];
+$notifications = $notifData['notifications'];
 
 $isLogged = !empty($_SESSION['user_id']);
 $userId   = $isLogged ? (int) $_SESSION['user_id'] : 0;
@@ -175,11 +182,40 @@ function activeClass(bool $condition): string {
                         <span class="small fw-bold text-success">+<?= number_format((float) $co2Saved, 1, ',', ' ') ?> kg CO₂</span>
                     </div>
 
-                    <!-- Cloche de Notifications -->
-                    <a href="#" class="btn btn-light rounded-circle p-2 border position-relative d-flex align-items-center justify-content-center shadow-none" style="width: 38px; height: 38px;">
-                        <i class="bi bi-bell text-secondary"></i>
-                        <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-white rounded-circle"></span>
-                    </a>
+                   <!-- Cloche de Notifications -->
+<div class="dropdown">
+    <a href="#" class="btn btn-light rounded-circle p-2 border position-relative d-flex align-items-center justify-content-center shadow-none" 
+       style="width: 38px; height: 38px;" 
+       data-bs-toggle="dropdown" aria-expanded="false">
+        
+        <i class="bi bi-bell text-secondary"></i>
+        
+        <!-- Le badge rouge ne s'affiche que s'il y a des notifs -->
+        <?php if ($unreadCount > 0): ?>
+            <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-white rounded-circle">
+                <span class="visually-hidden">Nouvelles notifications</span>
+            </span>
+        <?php endif; ?>
+    </a>
+
+    <!-- Menu déroulant -->
+    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 p-2 mt-2" style="width: 300px;">
+        <li class="px-3 py-2 fw-bold border-bottom">Notifications</li>
+        
+        <?php if (empty($notifications)): ?>
+            <li class="px-3 py-3 text-muted text-center small">Aucune notification</li>
+        <?php else: ?>
+            <?php foreach ($notifications as $notif): ?>
+                <li class="dropdown-item p-3 <?= $notif['is_read'] ? 'bg-light' : '' ?>">
+                    <div class="small fw-bold text-dark"><?= htmlspecialchars($notif['titre']) ?></div>
+                    <div class="small text-secondary"><?= htmlspecialchars($notif['message']) ?></div>
+                </li>
+            <?php endforeach; ?>
+            <li><hr class="dropdown-divider"></li>
+            <li class="text-center"><a href="/Web_App_Covoiturage/views/notifications.php" class="small text-success text-decoration-none">Voir tout</a></li>
+        <?php endif; ?>
+    </ul>
+</div>
 
                     <!-- Menu Profil Déroulant avec Vrai Nom et Vraie Photo -->
                     <div class="dropdown">
