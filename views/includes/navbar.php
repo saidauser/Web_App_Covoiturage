@@ -4,31 +4,26 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/../../config/Database.php';
-// Ajoute ceci tout en haut de ton navbar.php
-require_once __DIR__ . '/../../controllers/NotificationController.php';
-
-$notifCtrl = new NotificationController();
-$notifData = $notifCtrl->getNavbarData(5); // Récupère les 5 dernières
-$unreadCount = $notifData['unreadCount'];
-$notifications = $notifData['notifications'];
 
 $isLogged = !empty($_SESSION['user_id']);
 $userId   = $isLogged ? (int) $_SESSION['user_id'] : 0;
 $role     = $_SESSION['role'] ?? '';
 
-// Valeurs par défaut
-$userName  = 'Mon Compte';
-$userPhoto = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80';
-$co2Saved  = 0.0;
+// 1. VALEURS DE SECOURS (Si aucun utilisateur n'est connecté)
+$userName      = 'Mon Compte';
+$userPhoto     = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=80&q=80';
+$co2Saved      = 0.0;
+$unreadCount   = 0;
+$notifications = [];
 
-// SI CONNECTÉ : CHARGEMENT DYNAMIQUE DEPUIS MYSQL
+// 2. SI CONNECTÉ : CHARGEMENT 100% RÉEL DEPUIS MYSQL
 if ($isLogged && $userId > 0) {
     $db = Database::getInstance();
 
-    // 1. Récupération du vrai nom, prénom et photo
+    // A. Récupération du vrai nom, prénom et photo de la table `users`
     $stmtUser = $db->prepare("SELECT nom, prenom, photo, role FROM users WHERE id = :id LIMIT 1");
     $stmtUser->execute([':id' => $userId]);
-    $userRow = $stmtUser->fetch();
+    $userRow = $stmtUser->fetch(PDO::FETCH_ASSOC);
 
     if ($userRow) {
         $role = $userRow['role'] ?: $role;
@@ -38,12 +33,18 @@ if ($isLogged && $userId > 0) {
         $nom    = $userRow['nom'] ?? '';
         $userName = trim($prenom . ' ' . $nom) ?: 'Mon Compte';
 
-        if (!empty($userRow['photo']) && file_exists(__DIR__ . '/../../uploads/avatars/' . $userRow['photo'])) {
-            $userPhoto = '/Web_App_Covoiturage/uploads/avatars/' . rawurlencode($userRow['photo']);
+        // B. SYNCHRONISATION DIRECTE DE LA PHOTO SANS BLOCAGE file_exists
+        if (!empty($userRow['photo'])) {
+            if (filter_var($userRow['photo'], FILTER_VALIDATE_URL)) {
+                $userPhoto = $userRow['photo'];
+            } else {
+                // Utilise le dossier réel où ta photo a été enregistrée
+                $userPhoto = '/Web_App_Covoiturage/uploads/avatars/' . rawurlencode($userRow['photo']);
+            }
         }
     }
 
-    // 2. Récupération du vrai dégagement CO2 selon le rôle
+    // C. Récupération du vrai dégagement CO2 depuis la BDD (passengers ou drivers)
     if ($role === 'passenger') {
         $stmtCo2 = $db->prepare("SELECT co2_economise_total FROM passengers WHERE user_id = :id LIMIT 1");
         $stmtCo2->execute([':id' => $userId]);
@@ -53,12 +54,20 @@ if ($isLogged && $userId > 0) {
         $stmtCo2->execute([':id' => $userId]);
         $co2Saved = (float) ($stmtCo2->fetchColumn() ?: 0.0);
     }
+
+    // D. Récupération des notifications
+    if (file_exists(__DIR__ . '/../../controllers/NotificationController.php')) {
+        require_once __DIR__ . '/../../controllers/NotificationController.php';
+        $notifCtrl = new NotificationController();
+        $notifData = $notifCtrl->getNavbarData(5);
+        $unreadCount = $notifData['unreadCount'] ?? 0;
+        $notifications = $notifData['notifications'] ?? [];
+    }
 }
 
 // Détection dynamique et automatique de la page actuelle
 $currentPage = basename($_SERVER['SCRIPT_NAME']);
 
-// Fonction pour attribuer automatiquement la bonne classe CSS (active ou normale)
 function activeClass(bool $condition): string {
     return $condition ? 'active-pill fw-bold' : 'text-secondary hover-pill fw-semibold';
 }
@@ -91,6 +100,11 @@ function activeClass(bool $condition): string {
             <!-- 2. LIENS DYNAMIQUES AVEC DÉTECTION DU CLIC / DE LA PAGE ACTUELLE -->
             <ul class="navbar-nav me-auto align-items-lg-center gap-1">
                 
+                <!-- Lien Accueil (Actif si on est sur index.php) -->
+                <li class="nav-item">
+                    <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'index.php') ?>" 
+                       href="/Web_App_Covoiturage/index.php">Accueil</a>
+                </li>
 
                 <!-- A. SI L'UTILISATEUR EST UN PASSAGER -->
                 <?php if ($isLogged && $role === 'passenger'): ?>
@@ -177,45 +191,41 @@ function activeClass(bool $condition): string {
             <div class="d-flex align-items-center gap-3 ms-auto mt-3 mt-lg-0">
                 
                 <?php if ($isLogged): ?>
-                    <!-- Badge CO2 Écologique Réel -->
+                    <!-- Badge CO2 Écologique Réel de la BDD -->
                     <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 rounded-pill" style="background: #e8f5e9; border: 1px solid #c8e6c9;">
                         <span class="small fw-bold text-success">+<?= number_format((float) $co2Saved, 1, ',', ' ') ?> kg CO₂</span>
                     </div>
 
-                   <!-- Cloche de Notifications -->
-<div class="dropdown">
-    <a href="#" class="btn btn-light rounded-circle p-2 border position-relative d-flex align-items-center justify-content-center shadow-none" 
-       style="width: 38px; height: 38px;" 
-       data-bs-toggle="dropdown" aria-expanded="false">
-        
-        <i class="bi bi-bell text-secondary"></i>
-        
-        <!-- Le badge rouge ne s'affiche que s'il y a des notifs -->
-        <?php if ($unreadCount > 0): ?>
-            <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-white rounded-circle">
-                <span class="visually-hidden">Nouvelles notifications</span>
-            </span>
-        <?php endif; ?>
-    </a>
+                    <!-- Cloche de Notifications Interactive -->
+                    <div class="dropdown">
+                        <a href="#" class="btn btn-light rounded-circle p-2 border position-relative d-flex align-items-center justify-content-center shadow-none" 
+                           style="width: 38px; height: 38px;" 
+                           data-bs-toggle="dropdown" aria-expanded="false">
+                            
+                            <i class="bi bi-bell text-secondary"></i>
+                            
+                            <?php if ($unreadCount > 0): ?>
+                                <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-white rounded-circle">
+                                    <span class="visually-hidden">Nouvelles notifications</span>
+                                </span>
+                            <?php endif; ?>
+                        </a>
 
-    <!-- Menu déroulant -->
-    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 p-2 mt-2" style="width: 300px;">
-        <li class="px-3 py-2 fw-bold border-bottom">Notifications</li>
-        
-        <?php if (empty($notifications)): ?>
-            <li class="px-3 py-3 text-muted text-center small">Aucune notification</li>
-        <?php else: ?>
-            <?php foreach ($notifications as $notif): ?>
-                <li class="dropdown-item p-3 <?= $notif['is_read'] ? 'bg-light' : '' ?>">
-                    <div class="small fw-bold text-dark"><?= htmlspecialchars($notif['titre']) ?></div>
-                    <div class="small text-secondary"><?= htmlspecialchars($notif['message']) ?></div>
-                </li>
-            <?php endforeach; ?>
-            <li><hr class="dropdown-divider"></li>
-            <li class="text-center"><a href="/Web_App_Covoiturage/views/notifications.php" class="small text-success text-decoration-none">Voir tout</a></li>
-        <?php endif; ?>
-    </ul>
-</div>
+                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 p-2 mt-2" style="width: 300px;">
+                            <li class="px-3 py-2 fw-bold border-bottom small">Notifications</li>
+                            
+                            <?php if (empty($notifications)): ?>
+                                <li class="px-3 py-3 text-muted text-center small">Aucune notification</li>
+                            <?php else: ?>
+                                <?php foreach ($notifications as $notif): ?>
+                                    <li class="dropdown-item p-2 small <?= $notif['is_read'] ? 'bg-white' : 'bg-light' ?>" style="white-space: normal;">
+                                        <div class="fw-bold text-dark"><?= htmlspecialchars($notif['titre']) ?></div>
+                                        <div class="text-secondary" style="font-size: 0.75rem;"><?= htmlspecialchars($notif['message']) ?></div>
+                                    </li>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </ul>
+                    </div>
 
                     <!-- Menu Profil Déroulant avec Vrai Nom et Vraie Photo -->
                     <div class="dropdown">

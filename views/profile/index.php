@@ -5,463 +5,313 @@ if (session_status() === PHP_SESSION_NONE) {
 
 require_once __DIR__ . '/../../config/constants.php';
 require_once __DIR__ . '/../../config/Database.php';
-require_once __DIR__ . '/../../controllers/AuthController.php';
 
-$authController = new AuthController();
-if (!$authController->isAuthenticated()) {
+// Vérification de connexion
+if (empty($_SESSION['user_id'])) {
     header('Location: /Web_App_Covoiturage/views/auth/login.php');
     exit;
 }
 
-$csrfToken = $authController->getCsrfToken();
-$userId = (int) ($_SESSION['user_id'] ?? 0);
-$db = Database::getInstance();
+$userId = (int) $_SESSION['user_id'];
+$db     = Database::getInstance();
 
 $flashMessage = null;
-$flashType = 'info';
+$flashType    = 'info';
 
-// Chargement initial de l'utilisateur
-$userStmt = $db->prepare("
-    SELECT id, nom, prenom, email, telephone, role, photo, bio, created_at
-    FROM users
-    WHERE id = :id
-    LIMIT 1
-");
-$userStmt->execute([':id' => $userId]);
-$user = $userStmt->fetch(PDO::FETCH_ASSOC);
+// ============================================================================
+// 1. TRAITEMENT : MODIFICATION DES INFOS PERSONNELLES, EMAIL, BIO & PHOTO
+// ============================================================================
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
+    $prenom    = trim((string) ($_POST['prenom'] ?? ''));
+    $nom       = trim((string) ($_POST['nom'] ?? ''));
+    $email     = trim((string) ($_POST['email'] ?? ''));
+    $telephone = trim((string) ($_POST['telephone'] ?? ''));
+    $bio       = trim((string) ($_POST['bio'] ?? ''));
 
-if (!$user) {
-    $authController->logout('/Web_App_Covoiturage/views/auth/login.php');
-}
-
-// Traitement du formulaire
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $token = (string) ($_POST['csrf_token'] ?? '');
-    if (!$authController->verifyCsrfToken($token)) {
-        $flashMessage = 'Jeton de sécurité invalide. Veuillez réessayer.';
-        $flashType = 'warning';
+    if ($prenom === '' || $nom === '' || $email === '') {
+        $flashMessage = 'Le prénom, le nom et l\'adresse e-mail sont obligatoires.';
+        $flashType    = 'warning';
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $flashMessage = 'Format d\'adresse e-mail invalide.';
+        $flashType    = 'warning';
     } else {
-        $action = (string) ($_POST['action'] ?? 'update_profile');
+        // Vérifier si le nouvel email est déjà utilisé par quelqu'un d'autre
+        $stmtCheck = $db->prepare("SELECT id FROM users WHERE email = :email AND id != :id LIMIT 1");
+        $stmtCheck->execute([':email' => $email, ':id' => $userId]);
+        
+        if ($stmtCheck->fetch()) {
+            $flashMessage = 'Cette adresse e-mail est déjà utilisée par un autre compte.';
+            $flashType    = 'warning';
+        } else {
+            // Récupérer la photo actuelle
+            $stmtPhoto = $db->prepare("SELECT photo FROM users WHERE id = :id");
+            $stmtPhoto->execute([':id' => $userId]);
+            $photoName = $stmtPhoto->fetchColumn() ?: null;
 
-        if ($action === 'update_profile') {
-            $prenom = trim((string) ($_POST['prenom'] ?? ''));
-            $nom = trim((string) ($_POST['nom'] ?? ''));
-            $telephone = trim((string) ($_POST['telephone'] ?? ''));
-            $bio = trim((string) ($_POST['bio'] ?? ''));
+            // Gestion de l'upload de photo
+            if (!empty($_FILES['photo']['name']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
+                $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+                $fileExt = strtolower(pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION));
 
-            if ($prenom === '' || $nom === '') {
-                $flashMessage = 'Le prénom et le nom sont obligatoires.';
-                $flashType = 'warning';
-            } else {
-                $photoPath = $user['photo'] ?? null;
-                $uploadError = null;
+                if (in_array($fileExt, $allowedExts)) {
+                    $newPhotoName = 'avatar_' . $userId . '_' . time() . '.' . $fileExt;
+                    $targetDir = __DIR__ . '/../../uploads/avatars/';
 
-                // Gestion sécurisée de la photo de profil
-                if (isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
-                    if ($_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
-                        $uploadError = 'Erreur lors du téléversement de la photo.';
-                    } elseif ($_FILES['photo']['size'] > 2 * 1024 * 1024) {
-                        $uploadError = 'La photo ne doit pas dépasser 2 Mo.';
-                    } else {
-                        $finfo = new finfo(FILEINFO_MIME_TYPE);
-                        $mimeType = $finfo->file($_FILES['photo']['tmp_name']);
-                        $allowedMimes = [
-                            'image/jpeg' => 'jpg',
-                            'image/png'  => 'png',
-                            'image/webp' => 'webp',
-                        ];
-
-                        if (!array_key_exists($mimeType, $allowedMimes)) {
-                            $uploadError = 'Format d’image non autorisé (JPG, PNG ou WebP uniquement).';
-                        } else {
-                            $uploadDir = __DIR__ . '/../../uploads/avatars/';
-                            if (!is_dir($uploadDir)) {
-                                mkdir($uploadDir, 0755, true);
-                            }
-
-                            $fileName = 'avatar_' . $userId . '_' . bin2hex(random_bytes(8)) . '.' . $allowedMimes[$mimeType];
-                            $destination = $uploadDir . $fileName;
-
-                            if (move_uploaded_file($_FILES['photo']['tmp_name'], $destination)) {
-                                // Suppression de l'ancienne photo locale si présente
-                                if (!empty($photoPath) && str_starts_with((string) $photoPath, 'uploads/avatars/')) {
-                                    $oldFile = __DIR__ . '/../../' . $photoPath;
-                                    if (is_file($oldFile)) {
-                                        @unlink($oldFile);
-                                    }
-                                }
-                                $photoPath = 'uploads/avatars/' . $fileName;
-                            } else {
-                                $uploadError = 'Impossible d’enregistrer la photo sur le serveur.';
-                            }
-                        }
+                    if (!is_dir($targetDir)) {
+                        mkdir($targetDir, 0777, true);
                     }
-                }
 
-                if ($uploadError !== null) {
-                    $flashMessage = $uploadError;
-                    $flashType = 'warning';
+                    if (move_uploaded_file($_FILES['photo']['tmp_name'], $targetDir . $newPhotoName)) {
+                        $photoName = $newPhotoName;
+                        $_SESSION['photo'] = $photoName;
+                    }
                 } else {
-                    $updateStmt = $db->prepare("
-                        UPDATE users
-                        SET prenom = :prenom,
-                            nom = :nom,
-                            telephone = :telephone,
-                            bio = :bio,
-                            photo = :photo
-                        WHERE id = :id
-                    ");
-                    $updateStmt->execute([
-                        ':prenom'    => $prenom,
-                        ':nom'       => $nom,
-                        ':telephone' => $telephone !== '' ? $telephone : null,
-                        ':bio'       => $bio !== '' ? $bio : null,
-                        ':photo'     => $photoPath,
-                        ':id'        => $userId,
-                    ]);
-
-                    // Synchronisation immédiate avec la session / navbar
-                    $_SESSION['user_name'] = trim($prenom . ' ' . $nom);
-                    $_SESSION['prenom'] = $prenom;
-                    $_SESSION['nom'] = $nom;
-                    $_SESSION['photo'] = $photoPath;
-
-                    $flashMessage = 'Votre profil a été mis à jour avec succès.';
-                    $flashType = 'info';
+                    $flashMessage = 'Format d\'image non valide (seuls JPG, PNG, WebP sont acceptés).';
+                    $flashType    = 'warning';
                 }
             }
-        } elseif ($action === 'update_password') {
-            $currentPassword = (string) ($_POST['current_password'] ?? '');
-            $newPassword = (string) ($_POST['new_password'] ?? '');
-            $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
 
-            $pwdStmt = $db->prepare("SELECT password FROM users WHERE id = :id LIMIT 1");
-            $pwdStmt->execute([':id' => $userId]);
-            $currentHash = (string) $pwdStmt->fetchColumn();
-
-            if ($currentPassword === '' || $newPassword === '' || $confirmPassword === '') {
-                $flashMessage = 'Veuillez remplir tous les champs du mot de passe.';
-                $flashType = 'warning';
-            } elseif (!password_verify($currentPassword, $currentHash)) {
-                $flashMessage = 'Le mot de passe actuel est incorrect.';
-                $flashType = 'warning';
-            } elseif (strlen($newPassword) < 6) {
-                $flashMessage = 'Le nouveau mot de passe doit contenir au moins 6 caractères.';
-                $flashType = 'warning';
-            } elseif (!hash_equals($newPassword, $confirmPassword)) {
-                $flashMessage = 'La confirmation du nouveau mot de passe ne correspond pas.';
-                $flashType = 'warning';
-            } else {
-                $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-                $updPwd = $db->prepare("UPDATE users SET password = :password WHERE id = :id");
-                $updPwd->execute([
-                    ':password' => $newHash,
-                    ':id'       => $userId,
+            // Mise à jour SQL dans la table users
+            if ($flashType !== 'warning') {
+                $updateStmt = $db->prepare("
+                    UPDATE users
+                    SET prenom = :prenom, nom = :nom, email = :email, telephone = :telephone, bio = :bio, photo = :photo
+                    WHERE id = :id
+                ");
+                $updateStmt->execute([
+                    ':prenom'    => $prenom,
+                    ':nom'       => $nom,
+                    ':email'     => $email,
+                    ':telephone' => $telephone !== '' ? $telephone : null,
+                    ':bio'       => $bio !== '' ? $bio : null,
+                    ':photo'     => $photoName,
+                    ':id'        => $userId,
                 ]);
 
-                $flashMessage = 'Votre mot de passe a été modifié avec succès.';
-                $flashType = 'info';
+                // Synchronisation session
+                $_SESSION['prenom']    = $prenom;
+                $_SESSION['nom']       = $nom;
+                $_SESSION['user_name'] = trim($prenom . ' ' . $nom);
+                $_SESSION['email']     = $email;
+
+                $flashMessage = 'Vos informations ont été mises à jour avec succès.';
+                $flashType    = 'success';
             }
         }
-
-        // Rechargement des données à jour
-        $userStmt->execute([':id' => $userId]);
-        $user = $userStmt->fetch(PDO::FETCH_ASSOC);
     }
 }
 
-// Données spécifiques selon le rôle (Conducteur ou Passager)
-$roleRaw = (string) ($user['role'] ?? ROLE_PASSENGER);
-$driverInfo = null;
-$passengerInfo = null;
+// ============================================================================
+// 2. TRAITEMENT : MODIFICATION DU MOT DE PASSE (SÉCURITÉ)
+// ============================================================================
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_password'])) {
+    $currentPassword = (string) ($_POST['current_password'] ?? '');
+    $newPassword     = (string) ($_POST['new_password'] ?? '');
+    $confirmPassword = (string) ($_POST['confirm_password'] ?? '');
 
-if ($roleRaw === ROLE_DRIVER) {
-    $driverStmt = $db->prepare("
-        SELECT permis_numero, is_verified, note_moyenne, co2_economise_total
-        FROM drivers
-        WHERE user_id = :user_id
-        LIMIT 1
-    ");
-    $driverStmt->execute([':user_id' => $userId]);
-    $driverInfo = $driverStmt->fetch(PDO::FETCH_ASSOC) ?: null;
-} elseif ($roleRaw === ROLE_PASSENGER) {
-    $passStmt = $db->prepare("
-        SELECT nb_trajets_reserves, co2_economise_total
-        FROM passengers
-        WHERE user_id = :user_id
-        LIMIT 1
-    ");
-    $passStmt->execute([':user_id' => $userId]);
-    $passengerInfo = $passStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    if ($currentPassword === '' || $newPassword === '' || $confirmPassword === '') {
+        $flashMessage = 'Veuillez renseigner tous les champs du mot de passe.';
+        $flashType    = 'warning';
+    } elseif ($newPassword !== $confirmPassword) {
+        $flashMessage = 'Le nouveau mot de passe et sa confirmation ne correspondent pas.';
+        $flashType    = 'warning';
+    } elseif (strlen($newPassword) < 6) {
+        $flashMessage = 'Le nouveau mot de passe doit comporter au moins 6 caractères.';
+        $flashType    = 'warning';
+    } else {
+        // Vérifier l'ancien mot de passe en base
+        $stmtPwd = $db->prepare("SELECT password FROM users WHERE id = :id LIMIT 1");
+        $stmtPwd->execute([':id' => $userId]);
+        $storedHash = $stmtPwd->fetchColumn();
+
+        if ($storedHash && password_verify($currentPassword, $storedHash)) {
+            // Hachage et mise à jour
+            $newHash = password_hash($newPassword, PASSWORD_BCRYPT);
+            $updatePwdStmt = $db->prepare("UPDATE users SET password = :pwd WHERE id = :id");
+            $updatePwdStmt->execute([':pwd' => $newHash, ':id' => $userId]);
+
+            $flashMessage = 'Votre mot de passe a été modifié avec succès.';
+            $flashType    = 'success';
+        } else {
+            $flashMessage = 'Le mot de passe actuel est incorrect.';
+            $flashType    = 'danger';
+        }
+    }
 }
 
-$roleLabel = match ($roleRaw) {
-    ROLE_ADMIN  => 'Administrateur',
-    ROLE_DRIVER => 'Conducteur',
-    default     => 'Passager',
-};
+// ============================================================================
+// 3. CHARGEMENT DES DONNÉES FRAÎCHES
+// ============================================================================
+$userStmt = $db->prepare("SELECT id, nom, prenom, email, telephone, photo, bio, role FROM users WHERE id = :id LIMIT 1");
+$userStmt->execute([':id' => $userId]);
+$user = $userStmt->fetch(PDO::FETCH_ASSOC);
 
-$roleBadgeClass = match ($roleRaw) {
-    ROLE_ADMIN  => 'dash-badge--cancel',
-    ROLE_DRIVER => 'dash-badge--full',
-    default     => 'dash-badge--active',
-};
-
-$avatarUrl = !empty($user['photo'])
-    ? '/Web_App_Covoiturage/' . ltrim((string) $user['photo'], '/')
-    : null;
-
-$initials = mb_strtoupper(
-    mb_substr((string) ($user['prenom'] ?? 'U'), 0, 1) .
-    mb_substr((string) ($user['nom'] ?? ''), 0, 1)
-);
-?>
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mon Profil — InDrive Covoiturage</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="/Web_App_Covoiturage/assets/css/theme.css">
-    <link rel="stylesheet" href="/Web_App_Covoiturage/assets/css/style.css">
-</head>
-<body>
-
-<?php
-if (file_exists(__DIR__ . '/../includes/navbar.php')) {
-    require_once __DIR__ . '/../includes/navbar.php';
+// Statistiques CO2
+$co2Saved = 0.0;
+$nbTrajets = 0;
+if (($user['role'] ?? '') === 'passenger') {
+    $stmtPass = $db->prepare("SELECT co2_economise_total, nb_trajets_reserves FROM passengers WHERE user_id = :id");
+    $stmtPass->execute([':id' => $userId]);
+    $pData = $stmtPass->fetch();
+    $co2Saved  = (float) ($pData['co2_economise_total'] ?? 0.0);
+    $nbTrajets = (int) ($pData['nb_trajets_reserves'] ?? 0);
+} elseif (($user['role'] ?? '') === 'driver') {
+    $stmtDriver = $db->prepare("SELECT co2_economise_total FROM drivers WHERE user_id = :id");
+    $stmtDriver->execute([':id' => $userId]);
+    $co2Saved = (float) ($stmtDriver->fetchColumn() ?: 0.0);
 }
+
+// Photo réelle ou défaut
+$avatarUrl = !empty($user['photo']) && file_exists(__DIR__ . '/../../uploads/avatars/' . $user['photo'])
+    ? '/Web_App_Covoiturage/uploads/avatars/' . rawurlencode($user['photo'])
+    : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80';
+
+include_once __DIR__ . '/../includes/header.php';
 ?>
 
-<section class="dash-page">
-    <div class="container" style="max-width: 960px;">
+<div class="container py-4 mb-5" style="max-width: 960px;">
+    
+    <!-- En-tête -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1 mb-2 fw-bold">
+                <i class="bi bi-person-circle me-1"></i> Espace Personnel
+            </span>
+            <h2 class="fw-bolder mb-1">Mon Profil</h2>
+            <p class="text-secondary small mb-0">Consultez et mettez à jour vos informations et votre sécurité</p>
+        </div>
+        <a href="/Web_App_Covoiturage/views/passenger/search.php" class="btn btn-outline-dark rounded-pill btn-sm px-3 fw-bold">
+            <i class="bi bi-search me-1"></i> Trouver un trajet
+        </a>
+    </div>
 
-        <!-- En-tête identique aux tableaux de bord -->
-        <div class="dash-hero">
-            <div>
-                <span class="eyebrow"><i class="bi bi-person-circle"></i> ESPACE PERSONNEL</span>
-                <h1 class="dash-title">Mon Profil</h1>
-                <p class="dash-subtitle">Consultez et mettez à jour vos informations personnelles et votre sécurité</p>
-            </div>
-            <div class="dash-hero-actions">
-                <?php if ($roleRaw === ROLE_ADMIN): ?>
-                    <a href="/Web_App_Covoiturage/views/admin/dashboard.php" class="btn-outline-login">
-                        <i class="bi bi-speedometer2"></i> Tableau de bord Admin
-                    </a>
-                <?php elseif ($roleRaw === ROLE_DRIVER): ?>
-                    <a href="/Web_App_Covoiturage/views/driver/dashboard.php" class="btn-outline-login">
-                        <i class="bi bi-car-front"></i> Espace Conducteur
-                    </a>
-                <?php else: ?>
-                    <a href="/Web_App_Covoiturage/views/passenger/search.php" class="btn-outline-login">
-                        <i class="bi bi-search"></i> Rechercher un trajet
-                    </a>
-                <?php endif; ?>
+    <!-- Message Flash (Succès / Alerte) -->
+    <?php if ($flashMessage): ?>
+        <div class="alert alert-<?= $flashType === 'success' ? 'success' : ($flashType === 'danger' ? 'danger' : 'warning') ?> py-2 px-3 rounded-4 small mb-4 d-flex align-items-center gap-2">
+            <i class="bi bi-<?= $flashType === 'success' ? 'check-circle-fill' : 'exclamation-triangle-fill' ?>"></i>
+            <div><?= htmlspecialchars($flashMessage) ?></div>
+        </div>
+    <?php endif; ?>
+
+    <div class="row g-4 align-items-start">
+        
+        <!-- COLONNE GAUCHE : APERÇU UTILISATEUR & SCORE CO2 -->
+        <div class="col-lg-4">
+            <div class="app-card text-center p-4">
+                <div class="position-relative d-inline-block mb-3">
+                    <img src="<?= htmlspecialchars($avatarUrl) ?>" 
+                         class="rounded-circle border border-3 border-success shadow-sm" 
+                         style="width: 110px; height: 110px; object-fit: cover;" alt="Avatar">
+                </div>
+
+                <h5 class="fw-bold mb-1"><?= htmlspecialchars(($user['prenom'] ?? '') . ' ' . ($user['nom'] ?? '')) ?></h5>
+                <p class="text-secondary small mb-2"><?= htmlspecialchars($user['email'] ?? '') ?></p>
+                
+                <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1 mb-4 text-capitalize fw-bold">
+                    <?= htmlspecialchars($user['role'] ?? 'Utilisateur') ?>
+                </span>
+
+                <div class="d-flex justify-content-between border-top pt-3 small text-muted">
+                    <span>Trajets réservés</span>
+                    <strong class="text-dark"><?= $nbTrajets ?></strong>
+                </div>
+                <div class="d-flex justify-content-between pt-2 small text-muted">
+                    <span>CO₂ économisé</span>
+                    <strong class="text-success fw-bold">+<?= number_format($co2Saved, 1, ',', ' ') ?> kg</strong>
+                </div>
             </div>
         </div>
 
-        <?php if ($flashMessage !== null): ?>
-            <div class="dash-alert <?php echo $flashType === 'warning' ? 'dash-alert--warning' : 'dash-alert--info'; ?>" role="alert">
-                <i class="bi <?php echo $flashType === 'warning' ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'; ?>"></i>
-                <div><?php echo htmlspecialchars($flashMessage, ENT_QUOTES, 'UTF-8'); ?></div>
-            </div>
-        <?php endif; ?>
+        <!-- COLONNE DROITE : LES 2 FORMULAIRES BIEN EMBÔTÉS -->
+        <div class="col-lg-8">
+            
+            <!-- BLOC 1 : INFOS DU COMPTE & PHOTO -->
+            <div class="app-card p-4 mb-4">
+                <h5 class="fw-bold mb-3 d-flex align-items-center gap-2 text-dark">
+                    <i class="bi bi-person-lines-fill text-success"></i> Informations personnelles
+                </h5>
 
-        <div class="row g-4">
-            <!-- Colonne gauche : Carte récapitulative & statistiques -->
-            <div class="col-lg-4">
-                <div class="feature-card dash-panel text-center mb-4">
-                    <div class="mx-auto mb-3" style="width: 96px; height: 96px;">
-                        <?php if ($avatarUrl !== null): ?>
-                            <img src="<?php echo htmlspecialchars($avatarUrl, ENT_QUOTES, 'UTF-8'); ?>"
-                                 alt="Photo de profil"
-                                 class="rounded-circle object-fit-cover w-100 h-100"
-                                 style="border: 3px solid var(--green);">
-                        <?php else: ?>
-                            <div class="rounded-circle d-grid place-items-center w-100 h-100 fw-bold fs-3"
-                                 style="background: var(--green-light, #e8f5ee); color: var(--green); border: 2px solid var(--green); display: grid; place-items: center;">
-                                <?php echo htmlspecialchars($initials, ENT_QUOTES, 'UTF-8'); ?>
-                            </div>
-                        <?php endif; ?>
+                <form method="POST" action="" enctype="multipart/form-data">
+                    <input type="hidden" name="update_profile" value="1">
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-bold text-muted text-uppercase">Prénom *</label>
+                            <input type="text" name="prenom" class="form-control app-input" 
+                                   value="<?= htmlspecialchars($user['prenom'] ?? '') ?>" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-bold text-muted text-uppercase">Nom *</label>
+                            <input type="text" name="nom" class="form-control app-input" 
+                                   value="<?= htmlspecialchars($user['nom'] ?? '') ?>" required>
+                        </div>
                     </div>
 
-                    <h2 class="h5 fw-bold mb-1" style="color: var(--ink);">
-                        <?php echo htmlspecialchars(trim((string) $user['prenom'] . ' ' . (string) $user['nom']), ENT_QUOTES, 'UTF-8'); ?>
-                    </h2>
-                    <p class="small mb-3" style="color: var(--muted);">
-                        <?php echo htmlspecialchars((string) ($user['email'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
-                    </p>
-
-                    <span class="dash-badge <?php echo htmlspecialchars($roleBadgeClass, ENT_QUOTES, 'UTF-8'); ?>">
-                        <?php echo htmlspecialchars($roleLabel, ENT_QUOTES, 'UTF-8'); ?>
-                    </span>
-
-                    <?php if ($driverInfo !== null): ?>
-                        <hr style="border-color: var(--line); margin: 20px 0;">
-                        <div class="text-start small d-flex flex-column gap-2">
-                            <div class="d-flex justify-content-between">
-                                <span style="color: var(--muted);">Statut dossier</span>
-                                <?php if (!empty($driverInfo['is_verified'])): ?>
-                                    <span class="fw-bold text-success"><i class="bi bi-patch-check-fill"></i> Vérifié</span>
-                                <?php else: ?>
-                                    <span class="fw-bold text-warning"><i class="bi bi-hourglass-split"></i> En attente</span>
-                                <?php endif; ?>
-                            </div>
-                            <div class="d-flex justify-content-between">
-                                <span style="color: var(--muted);">Note moyenne</span>
-                                <strong style="color: var(--ink);">
-                                    <?php echo number_format((float) ($driverInfo['note_moyenne'] ?? 0), 1, ',', ' '); ?> / 5
-                                </strong>
-                            </div>
-                            <div class="d-flex justify-content-between">
-                                <span style="color: var(--muted);">CO₂ économisé</span>
-                                <strong class="dash-money">
-                                    +<?php echo number_format((float) ($driverInfo['co2_economise_total'] ?? 0), 1, ',', ' '); ?> kg
-                                </strong>
-                            </div>
-                        </div>
-                    <?php elseif ($passengerInfo !== null): ?>
-                        <hr style="border-color: var(--line); margin: 20px 0;">
-                        <div class="text-start small d-flex flex-column gap-2">
-                            <div class="d-flex justify-content-between">
-                                <span style="color: var(--muted);">Trajets réservés</span>
-                                <strong style="color: var(--ink);">
-                                    <?php echo (int) ($passengerInfo['nb_trajets_reserves'] ?? 0); ?>
-                                </strong>
-                            </div>
-                            <div class="d-flex justify-content-between">
-                                <span style="color: var(--muted);">CO₂ économisé</span>
-                                <strong class="dash-money">
-                                    +<?php echo number_format((float) ($passengerInfo['co2_economise_total'] ?? 0), 1, ',', ' '); ?> kg
-                                </strong>
-                            </div>
-                        </div>
-                    <?php endif; ?>
-                </div>
-            </div>
-
-            <!-- Colonne droite : Édition profil & Mot de passe -->
-            <div class="col-lg-8">
-                <!-- Panneau 1 : Informations personnelles -->
-                <div class="feature-card dash-panel mb-4">
-                    <div class="dash-panel-head">
-                        <h3><i class="bi bi-person-lines-fill"></i> Informations du compte</h3>
+                    <!-- E-mail modifiable -->
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Adresse e-mail *</label>
+                        <input type="email" name="email" class="form-control app-input" 
+                               value="<?= htmlspecialchars($user['email'] ?? '') ?>" required>
                     </div>
 
-                    <form method="POST" enctype="multipart/form-data" novalidate>
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
-                        <input type="hidden" name="action" value="update_profile">
-
-                        <div class="row g-3 mb-3">
-                            <div class="col-sm-6">
-                                <label for="prenom" class="form-label fw-semibold small" style="color: var(--ink);">Prénom *</label>
-                                <input type="text"
-                                       id="prenom"
-                                       name="prenom"
-                                       class="form-control"
-                                       required
-                                       value="<?php echo htmlspecialchars((string) ($user['prenom'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
-                            </div>
-                            <div class="col-sm-6">
-                                <label for="nom" class="form-label fw-semibold small" style="color: var(--ink);">Nom *</label>
-                                <input type="text"
-                                       id="nom"
-                                       name="nom"
-                                       class="form-control"
-                                       required
-                                       value="<?php echo htmlspecialchars((string) ($user['nom'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
-                            </div>
-                        </div>
-
-                        <div class="row g-3 mb-3">
-                            <div class="col-sm-6">
-                                <label for="email" class="form-label fw-semibold small" style="color: var(--ink);">Adresse e-mail</label>
-                                <input type="email"
-                                       id="email"
-                                       class="form-control"
-                                       disabled
-                                       value="<?php echo htmlspecialchars((string) ($user['email'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
-                            </div>
-                            <div class="col-sm-6">
-                                <label for="telephone" class="form-label fw-semibold small" style="color: var(--ink);">Téléphone</label>
-                                <input type="text"
-                                       id="telephone"
-                                       name="telephone"
-                                       class="form-control"
-                                       placeholder="06XXXXXXXX"
-                                       value="<?php echo htmlspecialchars((string) ($user['telephone'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
-                            </div>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="photo" class="form-label fw-semibold small" style="color: var(--ink);">Photo de profil (JPG, PNG, WebP — 2 Mo max)</label>
-                            <input type="file"
-                                   id="photo"
-                                   name="photo"
-                                   class="form-control"
-                                   accept="image/jpeg,image/png,image/webp">
-                        </div>
-
-                        <div class="mb-4">
-                            <label for="bio" class="form-label fw-semibold small" style="color: var(--ink);">Présentation / Bio</label>
-                            <textarea id="bio"
-                                      name="bio"
-                                      rows="3"
-                                      class="form-control"
-                                      placeholder="Parlez brièvement de vos habitudes de trajet..."><?php echo htmlspecialchars((string) ($user['bio'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
-                        </div>
-
-                        <button type="submit" class="btn-green">
-                            <i class="bi bi-check2-circle"></i> Enregistrer les modifications
-                        </button>
-                    </form>
-                </div>
-
-                <!-- Panneau 2 : Sécurité / Mot de passe -->
-                <div class="feature-card dash-panel">
-                    <div class="dash-panel-head">
-                        <h3><i class="bi bi-shield-lock-fill"></i> Sécurité du mot de passe</h3>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Téléphone</label>
+                        <input type="tel" name="telephone" class="form-control app-input" 
+                               value="<?= htmlspecialchars($user['telephone'] ?? '') ?>" placeholder="0612345678">
                     </div>
 
-                    <form method="POST" novalidate>
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
-                        <input type="hidden" name="action" value="update_password">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Changer la photo de profil (JPG, PNG, WebP)</label>
+                        <input type="file" name="photo" class="form-control app-input" accept="image/png, image/jpeg, image/webp">
+                    </div>
 
-                        <div class="mb-3">
-                            <label for="current_password" class="form-label fw-semibold small" style="color: var(--ink);">Mot de passe actuel *</label>
-                            <input type="password" id="current_password" name="current_password" class="form-control" required>
-                        </div>
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Présentation / Bio</label>
+                        <textarea name="bio" class="form-control" rows="2" style="border-radius: 12px;" 
+                                  placeholder="Présentez-vous brièvement..."><?= htmlspecialchars($user['bio'] ?? '') ?></textarea>
+                    </div>
 
-                        <div class="row g-3 mb-4">
-                            <div class="col-sm-6">
-                                <label for="new_password" class="form-label fw-semibold small" style="color: var(--ink);">Nouveau mot de passe *</label>
-                                <input type="password" id="new_password" name="new_password" class="form-control" minlength="6" required>
-                            </div>
-                            <div class="col-sm-6">
-                                <label for="confirm_password" class="form-label fw-semibold small" style="color: var(--ink);">Confirmer le mot de passe *</label>
-                                <input type="password" id="confirm_password" name="confirm_password" class="form-control" minlength="6" required>
-                            </div>
-                        </div>
-
-                        <button type="submit" class="btn-outline-login">
-                            <i class="bi bi-key"></i> Mettre à jour le mot de passe
-                        </button>
-                    </form>
-                </div>
+                    <button type="submit" class="btn btn-indrive-lime w-100 py-3 fw-bold">
+                        Enregistrer les informations
+                    </button>
+                </form>
             </div>
+
+            <!-- BLOC 2 : SÉCURITÉ DU MOT DE PASSE -->
+            <div class="app-card p-4">
+                <h5 class="fw-bold mb-3 d-flex align-items-center gap-2 text-dark">
+                    <i class="bi bi-shield-lock-fill text-success"></i> Sécurité du mot de passe
+                </h5>
+
+                <form method="POST" action="">
+                    <input type="hidden" name="update_password" value="1">
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted text-uppercase">Mot de passe actuel *</label>
+                        <input type="password" name="current_password" class="form-control app-input" placeholder="••••••••" required>
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-bold text-muted text-uppercase">Nouveau mot de passe *</label>
+                            <input type="password" name="new_password" class="form-control app-input" placeholder="Min. 6 caractères" required>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-bold text-muted text-uppercase">Confirmer le mot de passe *</label>
+                            <input type="password" name="confirm_password" class="form-control app-input" placeholder="Confirmer" required>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-outline-dark rounded-pill py-2 px-4 fw-bold">
+                        <i class="bi bi-key me-1"></i> Mettre à jour le mot de passe
+                    </button>
+                </form>
+            </div>
+
         </div>
 
     </div>
-</section>
 
-<?php
-if (file_exists(__DIR__ . '/../includes/footer.php')) {
-    require_once __DIR__ . '/../includes/footer.php';
-}
-?>
+</div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+<?php include_once __DIR__ . '/../includes/footer.php'; ?>
