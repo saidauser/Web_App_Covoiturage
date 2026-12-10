@@ -100,11 +100,6 @@ function activeClass(bool $condition): string {
             <!-- 2. LIENS DYNAMIQUES AVEC DÉTECTION DU CLIC / DE LA PAGE ACTUELLE -->
             <ul class="navbar-nav me-auto align-items-lg-center gap-1">
                 
-                <!-- Lien Accueil (Actif si on est sur index.php) -->
-                <li class="nav-item">
-                    <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'index.php') ?>" 
-                       href="/Web_App_Covoiturage/index.php">Accueil</a>
-                </li>
 
                 <!-- A. SI L'UTILISATEUR EST UN PASSAGER -->
                 <?php if ($isLogged && $role === 'passenger'): ?>
