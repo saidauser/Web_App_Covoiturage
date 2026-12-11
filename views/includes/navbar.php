@@ -176,12 +176,25 @@ if (!function_exists('activeClass')) {
                     </li>
                 <?php endif; ?>
 
-                <li class="nav-item">
-                    <a class="nav-link px-3 py-1 rounded-pill text-secondary hover-pill fw-semibold" 
-                       href="/Web_App_Covoiturage/index.php#how-it-works">
-                        Comment ça marche
-                    </a>
-                </li>
+                <?php
+// Détermination dynamique de la page d'aide selon le rôle connecté
+$helpUrl = "/Web_App_Covoiturage/index.php#how-it-works"; // Par défaut (visiteur)
+if ($isLogged) {
+    if ($role === 'passenger') {
+        $helpUrl = "/Web_App_Covoiturage/views/pages/help-passenger.php";
+    } elseif ($role === 'driver') {
+        $helpUrl = "/Web_App_Covoiturage/views/pages/help-driver.php";
+    } elseif ($role === 'admin') {
+        $helpUrl = "/Web_App_Covoiturage/views/pages/help-admin.php";
+    }
+}
+?>
+<li class="nav-item">
+    <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === basename($helpUrl)) ?>" 
+       href="<?= $helpUrl ?>">
+        <i ></i> Guide &amp; Démo
+    </a>
+</li>
             </ul>
 
             <!-- 3. ACTIONS À DROITE : CO2, CLOCHE & PROFIL DYNAMIQUES -->
