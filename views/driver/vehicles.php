@@ -1,24 +1,18 @@
 <?php
+/**
+ * views/driver/vehicles.php
+ * Pôle 1 - Développeur C : Interface dynamique des véhicules
+ *
+ * Variables fournies par le contrôleur (VehicleController) :
+ *   $vehicles : array de véhicules du conducteur connecté
+ *               (id, type, marque, modele, couleur, places, immatriculation,
+ *                casque_fourni, carte_grise_photo)
+ *   $errors   : array d'erreurs de validation (clé = nom du champ)
+ *   $old      : anciennes valeurs saisies (après erreur) ou véhicule en édition
+ */
 
-// --- Protection d'accès (AVANT tout affichage HTML) ---
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-
-// Solution Temporaire
-$_SESSION['user_id'] = 1;             // Un ID existant dans votre BDD
-$_SESSION['role'] = 'driver';     // Le rôle requis par la page
-// -------------------------------
-    
-}
-if (($_SESSION['role'] ?? '') !== 'driver') {
-    // Remplacer par la fonction du moteur RBAC du Développeur A quand elle existe
-    header('Location: /Web_App_Covoiturage/views/auth/login.php');
-    exit;
-}
-// Jeton CSRF utilisé par les formulaires de cette page
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
+// Session, accès conducteur, CSRF ($base, $csrf, driver_pull_flash()...)
+require_once __DIR__ . '/_init.php';
 
 $vehicles = $vehicles ?? [];
 $errors   = $errors   ?? [];
@@ -30,12 +24,9 @@ if (!function_exists('e')) {
     }
 }
 
-$csrf  = $_SESSION['csrf_token'];
-$flash = $_SESSION['flash'] ?? null;      // ['type' => 'success|danger', 'message' => '...']
-unset($_SESSION['flash']);
+$flash = driver_pull_flash();   // ['type' => 'success|danger', 'message' => '...']
 
 // Routes
-$base      = defined('BASE_URL') ? BASE_URL : '/Web_App_Covoiturage';
 $urlStore  = $base . '/index.php?controller=vehicle&action=store';
 $urlUpdate = $base . '/index.php?controller=vehicle&action=update';
 $urlDelete = $base . '/index.php?controller=vehicle&action=delete';
