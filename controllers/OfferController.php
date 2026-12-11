@@ -7,7 +7,7 @@
  */
 require_once __DIR__ . '/_helpers.php';
 require_once __DIR__ . '/../models/Offer.php';
-
+require_once __DIR__ . '/_helpers.php';
 /**
  * Démo soutenance : tant que le Pôle Conducteur n'est pas branché,
  * le "conducteur" répond automatiquement. Passer à false en production.

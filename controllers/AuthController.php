@@ -2,7 +2,7 @@
 
 require_once __DIR__ . '/../config/constants.php';
 require_once __DIR__ . '/../config/Database.php';
-
+require_once __DIR__ . '/_helpers.php';
 class AuthController
 {
     private PDO $db;

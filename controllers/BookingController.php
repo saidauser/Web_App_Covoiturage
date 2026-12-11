@@ -1,6 +1,6 @@
 <?php
 /**
- * BookingController — réservation (directe ou au prix négocié), PIN et annulation.
+ * BookingController — Réservation (directe ou négociée), génération du PIN aléatoire et annulation.
  * Actions : create | cancel
  */
 require_once __DIR__ . '/_helpers.php';
@@ -14,6 +14,15 @@ requirePostWithCsrf();
 $bookingModel = new Booking($pdo);
 $action = $_GET['action'] ?? '';
 
+/**
+ * Génère un code PIN secret aléatoire à 4 chiffres (ex: "8492", "3104")
+ * Cryptographiquement sécurisé grâce à random_int()
+ */
+function generatePinCode(): string
+{
+    return (string) random_int(1000, 9999);
+}
+
 switch ($action) {
 
     case 'create':
@@ -22,6 +31,7 @@ switch ($action) {
         $offerId = postInt('offer_id');
         $back = PASSENGER_VIEWS . 'ride-details.php?id=' . $rideId;
 
+        // 1. Vérification du trajet
         $stmt = $pdo->prepare("SELECT driver_id, prix_de_base, places_restantes FROM rides WHERE id = :id");
         $stmt->execute([':id' => $rideId]);
         $ride = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -33,6 +43,7 @@ switch ($action) {
             redirectWithFlash($back, 'danger', 'Nombre de places invalide.');
         }
 
+        // 2. Empêcher les doublons de réservation sur le même trajet
         $dup = $pdo->prepare(
             "SELECT 1 FROM bookings WHERE ride_id = :r AND passenger_id = :p AND statut IN ('en_attente','confirmee')"
         );
@@ -41,7 +52,7 @@ switch ($action) {
             redirectWithFlash(PASSENGER_VIEWS . 'my-bookings.php', 'warning', 'Vous avez déjà une réservation sur ce trajet.');
         }
 
-        // Le prix est toujours recalculé côté serveur : jamais celui envoyé par le navigateur.
+        // 3. Calcul du prix (normal ou négocié InDrive)
         $unitPrice = (float) $ride['prix_de_base'];
         if ($offerId > 0) {
             $offer = (new Offer($pdo))->findById($offerId);
@@ -53,14 +64,23 @@ switch ($action) {
             }
         }
 
+        $totalPrice = round($unitPrice * $places, 2);
+
+        // 4. GÉNÉRATION DU CODE PIN ALÉATOIRE À 4 CHIFFRES
+        $pinCode = generatePinCode();
+
         try {
-            $booking = $bookingModel->create($rideId, $passengerId, $places, round($unitPrice * $places, 2));
+            // Création de la réservation avec le code PIN aléatoire
+            $booking = $bookingModel->create($rideId, $passengerId, $places, $totalPrice, $pinCode);
         } catch (RuntimeException $e) {
             redirectWithFlash($back, 'danger', $e->getMessage());
         }
 
+        // 5. Notifications automatiques
         notifyUser($pdo, (int) $ride['driver_id'], 'Nouvelle réservation', "{$places} place(s) réservée(s) sur votre trajet.", 'alerte');
+        notifyUser($pdo, $passengerId, 'Réservation confirmée', "Votre code secret d'embarquement est le : {$pinCode}", 'rappel');
 
+        // Redirection vers mes réservations avec simulation du paiement
         header('Location: ' . PASSENGER_VIEWS . 'my-bookings.php?pay=' . $booking['id']);
         exit;
 

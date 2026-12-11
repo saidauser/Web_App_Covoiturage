@@ -1,5 +1,5 @@
 <?php
-
+require_once __DIR__ . '/_helpers.php';
 require_once __DIR__ . '/../config/constants.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../models/Notification.php';

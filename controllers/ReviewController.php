@@ -6,7 +6,7 @@
 require_once __DIR__ . '/_helpers.php';
 require_once __DIR__ . '/../models/Booking.php';
 require_once __DIR__ . '/../models/Review.php';
-
+require_once __DIR__ . '/_helpers.php';
 $passengerId = requireRole('passenger');
 requirePostWithCsrf();
 

@@ -68,8 +68,10 @@ if ($isLogged && $userId > 0) {
 // Détection dynamique et automatique de la page actuelle
 $currentPage = basename($_SERVER['SCRIPT_NAME']);
 
-function activeClass(bool $condition): string {
-    return $condition ? 'active-pill fw-bold' : 'text-secondary hover-pill fw-semibold';
+if (!function_exists('activeClass')) {
+    function activeClass(bool $condition): string {
+        return $condition ? 'active-pill fw-bold' : 'text-secondary hover-pill fw-semibold';
+    }
 }
 ?>
 

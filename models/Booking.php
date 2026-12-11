@@ -16,6 +16,7 @@ class Booking
     {
         return str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
     }
+    
 
     /**
      * Crée la réservation dans une transaction :

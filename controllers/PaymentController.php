@@ -7,7 +7,7 @@
 require_once __DIR__ . '/_helpers.php';
 require_once __DIR__ . '/../models/Booking.php';
 require_once __DIR__ . '/../models/Payment.php';
-
+require_once __DIR__ . '/_helpers.php';
 $bookingModel = new Booking($pdo);
 $paymentModel = new Payment($pdo);
 $action = $_GET['action'] ?? '';

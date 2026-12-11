@@ -51,7 +51,6 @@ if ($isMoto) {
 $flash = takeFlash();
 $pageTitle = $ride['ville_depart'] . ' → ' . $ride['ville_arrivee'];
 include __DIR__ . '/../includes/header.php';
-include __DIR__ . '/../includes/navbar.php';
 ?>
 <link rel="stylesheet" href="../../assets/css/passenger.css">
 
@@ -87,7 +86,102 @@ include __DIR__ . '/../includes/navbar.php';
                         En partageant ce trajet, vous évitez environ <strong><?= number_format($co2, 1, ',', ' ') ?> kg de CO<sub>2</sub></strong>.
                     </div>
                 </section>
+                 <?php
+// Dictionnaire intelligent de coordonnées géographiques (Latitude / Longitude) pour les villes et quartiers du Maroc
+$moroccoCoords = [
+    'Casablanca (Maârif)'       => [33.5785, -7.6366],
+    'Casablanca (Sidi Maârouf)' => [33.5333, -7.6500],
+    'Casablanca (Centre)'       => [33.5928, -7.6192],
+    'Casablanca (Ain Diab)'     => [33.5950, -7.6690],
+    'Casablanca'                => [33.5731, -7.5898],
+    'Rabat (Agdal)'             => [34.0041, -6.8475],
+    'Rabat (Hay Riad)'          => [33.9592, -6.8587],
+    'Rabat'                     => [34.0209, -6.8416],
+    'Salé'                      => [34.0375, -6.8042],
+    'Mohammedia'                => [33.6820, -7.3828],
+    'Bouskoura'                 => [33.4475, -7.4894],
+    'Marrakech'                 => [31.6295, -7.9811],
+    'Tanger'                    => [35.7595, -5.8340],
+    'Fès'                       => [34.0181, -5.0078]
+];
 
+// Récupération sécurisée des coordonnées (avec repli sur Casablanca par défaut)
+$depName  = $ride['ville_depart'] ?? 'Casablanca';
+$arrName  = $ride['ville_arrivee'] ?? 'Rabat';
+$depCoord = $moroccoCoords[$depName] ?? [33.5731, -7.5898];
+$arrCoord = $moroccoCoords[$arrName] ?? [34.0209, -6.8416];
+?>
+
+<!-- ========================================================================== -->
+<!-- CARTE INTERACTIVE LEAFLET.JS (STYLE IN-DRIVE LIVE MAP)                      -->
+<!-- ========================================================================== -->
+<div class="mt-4 pt-3 border-top">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small fw-bold text-muted text-uppercase">Itinéraire estimé en direct</span>
+        <span class="badge bg-success-subtle text-success small fw-bold">OpenStreetMap / Leaflet</span>
+    </div>
+    
+    <!-- Le conteneur de la carte -->
+    <div id="liveRideMap" style="height: 280px; width: 100%; border-radius: 18px; border: 1px solid #edf2ed; z-index: 1;"></div>
+</div>
+
+<!-- Script d'initialisation de la carte Leaflet -->
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    // Coordonnées PHP injectées en JavaScript
+    var depLat = <?php echo $depCoord[0]; ?>;
+    var depLng = <?php echo $depCoord[1]; ?>;
+    var arrLat = <?php echo $arrCoord[0]; ?>;
+    var arrLng = <?php echo $arrCoord[1]; ?>;
+
+    // Initialisation de la carte centrée entre les deux points
+    var map = L.map('liveRideMap', { zoomControl: false }).setView([(depLat + arrLat) / 2, (depLng + arrLng) / 2], 12);
+
+    // Ajout du fond de carte épuré (CartoDB Positron ou OpenStreetMap)
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    // Marqueur de Départ (Vert InDrive)
+    var greenIcon = L.divIcon({
+        className: 'custom-div-icon',
+        html: "<div style='background-color:#14532d; width:14px; height:14px; border-radius:50%; border:3px solid white; box-shadow:0 0 10px rgba(0,0,0,0.3);'></div>",
+        iconSize: [14, 14],
+        iconAnchor: [7, 7]
+    });
+
+    L.marker([depLat, depLng], { icon: greenIcon }).addTo(map)
+      .bindPopup("<b>Départ :</b> " + "<?php echo htmlspecialchars($depName); ?>");
+
+    // Marqueur d'Arrivée (Noir / Secondaire)
+    var darkIcon = L.divIcon({
+        className: 'custom-div-icon',
+        html: "<div style='background-color:#0f172a; width:14px; height:14px; border-radius:50%; border:3px solid white; box-shadow:0 0 10px rgba(0,0,0,0.3);'></div>",
+        iconSize: [14, 14],
+        iconAnchor: [7, 7]
+    });
+
+    L.marker([arrLat, arrLng], { icon: darkIcon }).addTo(map)
+      .bindPopup("<b>Arrivée :</b> " + "<?php echo htmlspecialchars($arrName); ?>");
+
+    // Tracé de la ligne pointillée entre le départ et l'arrivée (Effet GPS)
+    var latlngs = [
+        [depLat, depLng],
+        [arrLat, arrLng]
+    ];
+    
+    var routeLine = L.polyline(latlngs, {
+        color: '#14532d',
+        weight: 4,
+        dashArray: '6, 10', // Effet pointillé moderne
+        opacity: 0.8
+    }).addTo(map);
+
+    // Ajuster le zoom pour voir toute la ligne parfaitement
+    map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+});
+</script>
                 <section class="px-panel" aria-labelledby="driver-title">
                     <h2 id="driver-title" class="px-panel-title">Votre conducteur</h2>
                     <div class="px-driver px-driver-lg">
@@ -113,6 +207,7 @@ include __DIR__ . '/../includes/navbar.php';
                         <?php endforeach; ?>
                     </ul>
                 </section>
+                
 
                 <?php if ($reviews): ?>
                     <section class="px-panel" aria-labelledby="reviews-title">
