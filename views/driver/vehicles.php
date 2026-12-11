@@ -234,8 +234,16 @@ require_once __DIR__ . '/../includes/header.php';
                                     <label for="places">NOMBRE DE PLACES</label>
                                     <div class="field-input">
                                         <i class="bi bi-people"></i>
-                                        <select id="places" name="places" required
-                                                data-selected="<?= $oldPlaces ?>"></select>
+                                        <select id="places" name="places" required data-selected="<?= $oldPlaces ?>">
+                                            <?php
+                                            $maxPlaces = ($oldType === 'moto') ? 1 : 6;
+                                            $selPlaces = ($oldType === 'moto') ? 1 : min(max($oldPlaces, 1), 6);
+                                            for ($i = 1; $i <= $maxPlaces; $i++): ?>
+                                            <option value="<?= $i ?>" <?= $i === $selPlaces ? 'selected' : '' ?>>
+                                                <?= $i ?> place<?= $i > 1 ? 's' : '' ?>
+                                            </option>
+                                            <?php endfor; ?>
+                                        </select>
                                     </div>
                                     <div class="places-hint" id="placesHint"></div>
                                     <?php if (isset($errors['places'])): ?>
