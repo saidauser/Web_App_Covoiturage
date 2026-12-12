@@ -1,0 +1,5 @@
+ALTER TABLE rides
+    ADD COLUMN IF NOT EXISTS depart_latitude DECIMAL(10, 7) NULL,
+    ADD COLUMN IF NOT EXISTS depart_longitude DECIMAL(10, 7) NULL,
+    ADD COLUMN IF NOT EXISTS arrivee_latitude DECIMAL(10, 7) NULL,
+    ADD COLUMN IF NOT EXISTS arrivee_longitude DECIMAL(10, 7) NULL;

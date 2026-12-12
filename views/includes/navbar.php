@@ -121,6 +121,12 @@ if (!function_exists('activeClass')) {
                 <!-- B. SI L'UTILISATEUR EST UN CONDUCTEUR -->
                 <?php elseif ($isLogged && $role === 'driver'): ?>
                     <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'DriverController.php' || $currentPage === 'dashboard.php') ?>"
+                           href="/Web_App_Covoiturage/controllers/DriverController.php">
+                            Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'publish-ride.php') ?>" 
                            href="/Web_App_Covoiturage/views/driver/publish-ride.php">
                             Publier un trajet
@@ -231,8 +237,20 @@ if ($isLogged) {
                                     <li class="dropdown-item p-2 small <?= $notif['is_read'] ? 'bg-white' : 'bg-light' ?>" style="white-space: normal;">
                                         <div class="fw-bold text-dark"><?= htmlspecialchars($notif['titre']) ?></div>
                                         <div class="text-secondary" style="font-size: 0.75rem;"><?= htmlspecialchars($notif['message']) ?></div>
+                                        <time class="text-muted d-block mt-1" style="font-size: 0.7rem;" datetime="<?= htmlspecialchars((string) $notif['created_at'], ENT_QUOTES, 'UTF-8') ?>">
+                                            <?= !empty($notif['created_at']) && strtotime((string) $notif['created_at']) ? htmlspecialchars(date('d/m/Y à H:i', strtotime((string) $notif['created_at'])), ENT_QUOTES, 'UTF-8') : 'Date inconnue' ?>
+                                        </time>
                                     </li>
                                 <?php endforeach; ?>
+                            <?php endif; ?>
+                            <?php if ($role === 'driver'): ?>
+                                <li><hr class="dropdown-divider my-1"></li>
+                                <li>
+                                    <a class="dropdown-item rounded-3 small py-2 text-success fw-semibold"
+                                       href="/Web_App_Covoiturage/controllers/DriverNotificationController.php">
+                                        <i class="bi bi-gear me-2" aria-hidden="true"></i>Gérer mes notifications
+                                    </a>
+                                </li>
                             <?php endif; ?>
                         </ul>
                     </div>

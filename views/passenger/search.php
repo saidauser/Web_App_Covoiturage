@@ -26,7 +26,16 @@ if ($filters['arrivee'] !== '') {
     $sql .= " AND r.ville_arrivee LIKE :arrivee";
     $params[':arrivee'] = '%' . $filters['arrivee'] . '%';
 }
-if (DateTime::createFromFormat('Y-m-d', $filters['date']) !== false) {
+$validDate = false;
+if ($filters['date'] !== '') {
+    $parsedDate = DateTimeImmutable::createFromFormat('!Y-m-d', $filters['date']);
+    $dateErrors = DateTimeImmutable::getLastErrors();
+    $validDate = $parsedDate !== false
+        && ($dateErrors === false
+            || ($dateErrors['warning_count'] === 0 && $dateErrors['error_count'] === 0))
+        && $parsedDate->format('Y-m-d') === $filters['date'];
+}
+if ($validDate) {
     $sql .= " AND DATE(r.date_depart) = :date";
     $params[':date'] = $filters['date'];
 }
@@ -39,17 +48,15 @@ if ($filters['femmes']) {
 }
 $sql .= " ORDER BY r.date_depart ASC LIMIT 50";
 
-// 1. On vérifie si l'utilisateur a rempli au moins un champ
-$hasSearched = !empty($filters['depart']) || !empty($filters['arrivee']) || !empty($filters['date']);
-$rides = [];
+$hasSearched = $filters['depart'] !== ''
+    || $filters['arrivee'] !== ''
+    || $validDate
+    || $filters['type'] !== 'tous'
+    || $filters['femmes'];
 
-// 2. On exécute la requête SQL UNIQUEMENT si une recherche a été lancée
-if ($hasSearched) {
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute($params);
-    $rides = $stmt->fetchAll(PDO::FETCH_ASSOC);
-}
-
+$stmt = $pdo->prepare($sql);
+$stmt->execute($params);
+$rides = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $bagageLabels = ['aucun' => 'Sans bagage', 'petit' => 'Petit bagage', 'moyen' => 'Bagage moyen', 'grand' => 'Grand bagage'];
 $flash = takeFlash();
@@ -110,25 +117,18 @@ include __DIR__ . '/../includes/header.php';
             <?= count($rides) ?> trajet<?= count($rides) > 1 ? 's' : '' ?> disponible<?= count($rides) > 1 ? 's' : '' ?>
         </p>
 
-        <?php if (!$hasSearched): ?>
-            <!-- État initial : L'utilisateur n'a encore rien cherché -->
-            <div class="text-center py-5 my-4">
-                <div class="d-inline-flex align-items-center justify-content-center bg-light rounded-circle p-4 mb-3 text-success shadow-sm" style="width: 80px; height: 80px;">
-                    <i class="bi bi-geo-alt-fill fs-1"></i>
-                </div>
-                <h3 class="fw-bolder text-dark mb-2">Où souhaitez-vous aller ?</h3>
-                <p class="text-secondary small mx-auto" style="max-width: 450px;">
-                    Renseignez vos villes de départ et d'arrivée ci-dessus, puis cliquez sur <strong>Rechercher</strong> pour afficher les covoiturages disponibles.
-                </p>
-            </div>
-
-        <?php elseif (empty($rides)): ?>
-            <!-- État : Il a cherché, mais il n'y a pas de résultat -->
+        <?php if (empty($rides)): ?>
             <div class="px-empty">
                 <i class="bi bi-compass" aria-hidden="true"></i>
-                <h2>Aucun trajet ne correspond</h2>
-                <p>Essayez une autre date ou élargissez vos filtres.</p>
-                <a href="search.php" class="btn-outline-login">Réinitialiser les filtres</a>
+                <h2><?= $hasSearched ? 'Aucun trajet ne correspond' : 'Aucun trajet disponible pour le moment' ?></h2>
+                <p>
+                    <?= $hasSearched
+                        ? 'Essayez une autre date ou élargissez vos filtres.'
+                        : 'Les prochains trajets publiés apparaîtront ici. Vous pouvez aussi affiner la recherche avec les filtres ci-dessus.' ?>
+                </p>
+                <?php if ($hasSearched): ?>
+                    <a href="search.php" class="btn-outline-login">Réinitialiser les filtres</a>
+                <?php endif; ?>
             </div>
 
         <?php else: ?>

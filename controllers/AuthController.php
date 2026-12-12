@@ -250,7 +250,7 @@ class AuthController
         if ($role === ROLE_ADMIN) {
             header('Location: /Web_App_Covoiturage/views/admin/dashboard.php');
         } elseif ($role === ROLE_DRIVER) {
-            header('Location: /Web_App_Covoiturage/views/driver/dashboard.php');
+            header('Location: /Web_App_Covoiturage/controllers/DriverController.php');
         } else {
             // REDIRECTION DU PASSAGER DIRECTEMENT VERS SON MOTEUR DE RECHERCHE
             header('Location: /Web_App_Covoiturage/views/passenger/search.php');

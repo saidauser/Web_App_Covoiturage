@@ -4,7 +4,8 @@
  * Carte de publication d'un trajet.
  * Dépendance : Leaflet, chargé avant ce fichier.
  *
- * Les coordonnées correspondent aux centres des villes.
+ * Les villes servent à la recherche; les points choisis sur la carte
+ * déterminent l’itinéraire routier précis.
  * Aucun enregistrement en base n'est effectué ici.
  */
 
@@ -16,6 +17,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const distanceInput = document.getElementById("distance_km");
     const durationInput = document.getElementById("duree_minutes");
     const retryButton = document.getElementById("retry_route");
+    const vehicleSelect = document.getElementById("vehicle_id");
+    const priceInput = document.getElementById("prix_de_base");
+    const priceSuggestion = document.getElementById("price_suggestion");
+    const departurePointButton = document.getElementById("choose_departure_point");
+    const arrivalPointButton = document.getElementById("choose_arrival_point");
+    const departurePointLabel = document.getElementById("departure_point_label");
+    const arrivalPointLabel = document.getElementById("arrival_point_label");
+    const departureLatitudeInput = document.getElementById("depart_latitude");
+    const departureLongitudeInput = document.getElementById("depart_longitude");
+    const arrivalLatitudeInput = document.getElementById("arrivee_latitude");
+    const arrivalLongitudeInput = document.getElementById("arrivee_longitude");
 
     if (
         !mapContainer ||
@@ -24,7 +36,15 @@ document.addEventListener("DOMContentLoaded", () => {
         !status ||
         !distanceInput ||
         !durationInput ||
-        !retryButton
+        !retryButton ||
+        !departurePointButton ||
+        !arrivalPointButton ||
+        !departurePointLabel ||
+        !arrivalPointLabel ||
+        !departureLatitudeInput ||
+        !departureLongitudeInput ||
+        !arrivalLatitudeInput ||
+        !arrivalLongitudeInput
     ) {
         console.error("Les éléments HTML nécessaires à la carte manquent.");
         return;
@@ -65,6 +85,13 @@ document.addEventListener("DOMContentLoaded", () => {
         arrivalSelect.add(new Option(city, city));
     }
 
+    for (const select of [departureSelect, arrivalSelect]) {
+        const selectedCity = select.dataset.selected;
+        if (selectedCity && cities[selectedCity]) {
+            select.value = selectedCity;
+        }
+    }
+
     const map = L.map(mapContainer).setView([32.2, -6.5], 6);
 
     const tiles = L.tileLayer(
@@ -86,6 +113,30 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const markers = L.layerGroup().addTo(map);
 
+    const endpoints = {
+        departure: {
+            select: departureSelect,
+            button: departurePointButton,
+            label: departurePointLabel,
+            latitude: departureLatitudeInput,
+            longitude: departureLongitudeInput,
+            name: "départ",
+            color: "#087443",
+            point: null
+        },
+        arrival: {
+            select: arrivalSelect,
+            button: arrivalPointButton,
+            label: arrivalPointLabel,
+            latitude: arrivalLatitudeInput,
+            longitude: arrivalLongitudeInput,
+            name: "arrivée",
+            color: "#d65b32",
+            point: null
+        }
+    };
+
+    let selectingEndpoint = null;
     let routeLayer = null;
     let activeRequest = null;
     let debounceTimer = null;
@@ -93,6 +144,22 @@ document.addEventListener("DOMContentLoaded", () => {
     let lastRequestTime = 0;
 
     const routeCache = new Map();
+
+    for (const endpoint of Object.values(endpoints)) {
+        const latitude = Number.parseFloat(endpoint.latitude.value);
+        const longitude = Number.parseFloat(endpoint.longitude.value);
+
+        if (
+            Number.isFinite(latitude) &&
+            Number.isFinite(longitude) &&
+            latitude >= 20 &&
+            latitude <= 37 &&
+            longitude >= -18 &&
+            longitude <= 0
+        ) {
+            endpoint.point = [latitude, longitude];
+        }
+    }
 
     function showStatus(message, state = "info") {
         status.textContent = message;
@@ -107,6 +174,39 @@ document.addEventListener("DOMContentLoaded", () => {
 
         distanceInput.value = "";
         durationInput.value = "";
+        updatePriceSuggestion();
+    }
+
+    function updatePriceSuggestion() {
+        if (!priceInput || !priceSuggestion) {
+            return;
+        }
+
+        const distanceKm = Number.parseFloat(distanceInput.value);
+        const selectedVehicle = vehicleSelect?.selectedOptions?.[0];
+        const type = selectedVehicle?.dataset.type;
+
+        if (!Number.isFinite(distanceKm) || distanceKm <= 0 || !type) {
+            priceSuggestion.textContent =
+                "L’estimation s’affichera après le calcul de l’itinéraire et le choix du véhicule.";
+            return;
+        }
+
+        const rate = type === "moto" ? 0.65 : 1;
+        const suggestedPrice = Math.round(distanceKm * rate * 100) / 100;
+
+        priceSuggestion.textContent =
+            `Suggestion indicative : ${suggestedPrice.toLocaleString("fr-FR", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            })} DH par passager (${rate.toLocaleString("fr-FR", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            })} DH/km). Tu peux fixer un autre prix.`;
+
+        if (priceInput.dataset.manual !== "true") {
+            priceInput.value = suggestedPrice.toFixed(2);
+        }
     }
 
     function createMarker(coordinates, label, color) {
@@ -122,6 +222,131 @@ document.addEventListener("DOMContentLoaded", () => {
         tooltip.textContent = label;
 
         marker.bindTooltip(tooltip);
+    }
+
+    function distanceInKilometers(firstPoint, secondPoint) {
+        const toRadians = degrees => degrees * Math.PI / 180;
+        const latitudeDifference = toRadians(secondPoint[0] - firstPoint[0]);
+        const longitudeDifference = toRadians(secondPoint[1] - firstPoint[1]);
+        const firstLatitude = toRadians(firstPoint[0]);
+        const secondLatitude = toRadians(secondPoint[0]);
+        const haversine = Math.sin(latitudeDifference / 2) ** 2
+            + Math.cos(firstLatitude)
+            * Math.cos(secondLatitude)
+            * Math.sin(longitudeDifference / 2) ** 2;
+
+        return 6371 * 2 * Math.atan2(
+            Math.sqrt(haversine),
+            Math.sqrt(1 - haversine)
+        );
+    }
+
+    function refreshEndpointControls() {
+        for (const [key, endpoint] of Object.entries(endpoints)) {
+            endpoint.button.disabled = !endpoint.select.value;
+            endpoint.button.classList.toggle(
+                "active",
+                selectingEndpoint === key
+            );
+            endpoint.button.setAttribute(
+                "aria-pressed",
+                selectingEndpoint === key ? "true" : "false"
+            );
+
+            endpoint.label.textContent = endpoint.point
+                ? `Point choisi : ${endpoint.point[0].toFixed(5)}, ${endpoint.point[1].toFixed(5)}`
+                : "Point non défini";
+        }
+    }
+
+    function renderPointMarkers() {
+        markers.clearLayers();
+
+        for (const endpoint of Object.values(endpoints)) {
+            if (!endpoint.point) {
+                continue;
+            }
+
+            const city = endpoint.select.value;
+            createMarker(
+                endpoint.point,
+                `${endpoint.name} : ${city}`,
+                endpoint.color
+            );
+        }
+    }
+
+    function activatePointSelection(key) {
+        const endpoint = endpoints[key];
+
+        if (!endpoint.select.value) {
+            showStatus(
+                `Choisis d’abord la ville de ${endpoint.name}.`,
+                "error"
+            );
+            return;
+        }
+
+        requestVersion++;
+        clearTimeout(debounceTimer);
+        if (activeRequest) {
+            activeRequest.abort();
+            activeRequest = null;
+        }
+        clearRoute();
+        retryButton.disabled = true;
+
+        selectingEndpoint = key;
+        refreshEndpointControls();
+        map.setView(cities[endpoint.select.value], 13);
+        showStatus(
+            `Clique sur la carte dans un rayon de 35 km de ${endpoint.select.value} pour placer le point de ${endpoint.name}.`
+        );
+    }
+
+    function handleCityChange(key) {
+        const endpoint = endpoints[key];
+        endpoint.point = null;
+        endpoint.latitude.value = "";
+        endpoint.longitude.value = "";
+
+        if (selectingEndpoint === key) {
+            selectingEndpoint = null;
+        }
+
+        refreshEndpointControls();
+
+        const cityCenter = cities[endpoint.select.value];
+        if (cityCenter) {
+            map.setView(cityCenter, 12);
+        }
+
+        updateRoute();
+    }
+
+    function handleMapClick(event) {
+        if (!selectingEndpoint) {
+            return;
+        }
+
+        const endpoint = endpoints[selectingEndpoint];
+        const cityCenter = cities[endpoint.select.value];
+        const point = [event.latlng.lat, event.latlng.lng];
+
+        if (distanceInKilometers(cityCenter, point) > 35) {
+            showStatus(
+                `Le point doit rester à proximité de ${endpoint.select.value}.`,
+                "error"
+            );
+            return;
+        }
+
+        endpoint.point = point;
+        endpoint.latitude.value = point[0].toFixed(7);
+        endpoint.longitude.value = point[1].toFixed(7);
+        selectingEndpoint = null;
+        refreshEndpointControls();
+        updateRoute();
     }
 
     function displayRoute(route, version) {
@@ -142,6 +367,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         distanceInput.value = distanceKm.toFixed(2);
         durationInput.value = String(totalMinutes);
+        updatePriceSuggestion();
 
         const hours = Math.floor(totalMinutes / 60);
         const minutes = totalMinutes % 60;
@@ -163,12 +389,15 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    async function calculateRoute(version, departure, arrival) {
+    async function calculateRoute(version, departurePoint, arrivalPoint) {
         if (version !== requestVersion) {
             return;
         }
 
-        const cacheKey = `${departure}|${arrival}`;
+        const cacheKey = [
+            ...departurePoint,
+            ...arrivalPoint
+        ].map(value => value.toFixed(7)).join("|");
 
         if (routeCache.has(cacheKey)) {
             displayRoute(routeCache.get(cacheKey), version);
@@ -191,8 +420,8 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        const [departureLat, departureLng] = cities[departure];
-        const [arrivalLat, arrivalLng] = cities[arrival];
+        const [departureLat, departureLng] = departurePoint;
+        const [arrivalLat, arrivalLng] = arrivalPoint;
 
         const coordinates =
             `${departureLng},${departureLat};${arrivalLng},${arrivalLat}`;
@@ -299,59 +528,107 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         clearRoute();
-        markers.clearLayers();
+        renderPointMarkers();
         retryButton.disabled = true;
 
-        const departure = departureSelect.value;
-        const arrival = arrivalSelect.value;
+        const departurePoint = endpoints.departure.point;
+        const arrivalPoint = endpoints.arrival.point;
 
-        if (cities[departure]) {
-            createMarker(
-                cities[departure],
-                `Départ : ${departure}`,
-                "#087443"
-            );
-        }
-
-        if (cities[arrival]) {
-            createMarker(
-                cities[arrival],
-                `Arrivée : ${arrival}`,
-                "#d65b32"
-            );
-        }
-
-        if (!cities[departure] || !cities[arrival]) {
-            showStatus("Choisis une ville de départ et une ville d’arrivée.");
+        if (!departurePoint || !arrivalPoint) {
+            if (!departureSelect.value || !arrivalSelect.value) {
+                showStatus("Choisis les villes de départ et d’arrivée.");
+            } else {
+                showStatus(
+                    "Place les points de départ et d’arrivée sur la carte."
+                );
+            }
             return;
         }
 
-        if (departure === arrival) {
+        if (distanceInKilometers(departurePoint, arrivalPoint) < 0.1) {
             showStatus(
-                "Le départ et l’arrivée doivent être deux villes différentes.",
+                "Les points de départ et d’arrivée doivent être différents.",
                 "error"
             );
             return;
         }
 
-        map.fitBounds(
-            L.latLngBounds([cities[departure], cities[arrival]]),
-            {
-                padding: [40, 40],
-                maxZoom: 12
-            }
-        );
+        map.fitBounds(L.latLngBounds(departurePoint, arrivalPoint), {
+            padding: [40, 40],
+            maxZoom: 12
+        });
 
         showStatus("Préparation de l’itinéraire…");
 
         debounceTimer = setTimeout(() => {
-            calculateRoute(version, departure, arrival);
+            calculateRoute(version, departurePoint, arrivalPoint);
         }, 600);
     }
 
-    departureSelect.addEventListener("change", updateRoute);
-    arrivalSelect.addEventListener("change", updateRoute);
+    departureSelect.addEventListener("change", () => {
+        handleCityChange("departure");
+    });
+    arrivalSelect.addEventListener("change", () => {
+        handleCityChange("arrival");
+    });
+    departurePointButton.addEventListener("click", () => {
+        activatePointSelection("departure");
+    });
+    arrivalPointButton.addEventListener("click", () => {
+        activatePointSelection("arrival");
+    });
+    map.on("click", handleMapClick);
     retryButton.addEventListener("click", updateRoute);
+    vehicleSelect?.addEventListener("change", () => {
+        updatePriceSuggestion();
 
-    showStatus("Choisis une ville de départ et une ville d’arrivée.");
+        if (!vehicleSelect.value) {
+            return;
+        }
+
+        const selectedOption = vehicleSelect.selectedOptions[0];
+        const capacity = Number.parseInt(selectedOption.dataset.seats, 10);
+        const placesSelect = document.getElementById("places");
+
+        if (!placesSelect || !Number.isInteger(capacity) || capacity < 1) {
+            return;
+        }
+
+        const currentPlaces = Number.parseInt(placesSelect.value, 10) || 1;
+        placesSelect.replaceChildren();
+
+        for (let places = 1; places <= Math.min(capacity, 6); places++) {
+            const option = new Option(
+                `${places} place${places > 1 ? "s" : ""}`,
+                String(places)
+            );
+            option.selected = places === Math.min(currentPlaces, capacity);
+            placesSelect.add(option);
+        }
+    });
+
+    priceInput?.addEventListener("input", () => {
+        priceInput.dataset.manual = "true";
+    });
+
+    if (vehicleSelect?.value) {
+        vehicleSelect.dispatchEvent(new Event("change"));
+    }
+
+    refreshEndpointControls();
+    renderPointMarkers();
+    updatePriceSuggestion();
+    if (endpoints.departure.point && endpoints.arrival.point) {
+        updateRoute();
+    } else if (endpoints.departure.point || endpoints.arrival.point) {
+        map.setView(
+            endpoints.departure.point || endpoints.arrival.point,
+            13
+        );
+        showStatus("Place l’autre point sur la carte.");
+    } else if (!departureSelect.value || !arrivalSelect.value) {
+        showStatus("Choisis les villes de départ et d’arrivée.");
+    } else {
+        showStatus("Place les points de départ et d’arrivée sur la carte.");
+    }
 });

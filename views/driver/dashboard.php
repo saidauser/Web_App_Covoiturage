@@ -5,7 +5,7 @@
  *
  * Variables fournies par le contrôleur :
  *
- *   $driverVerified : bool, true si l'admin a validé ses documents (users.is_verified)
+ *   $driverVerified : bool, true si l'admin a validé ses documents (drivers.is_verified)
  *
  *   $stats = [
  *       'active_rides'     => int,    // trajets actifs ou complets
@@ -27,6 +27,21 @@
  *
  * $driverName, $driverId et $base viennent de _init.php.
  */
+
+require_once __DIR__ . '/../../config/constants.php';
+
+$base = defined('BASE_URL')
+    ? rtrim(BASE_URL, '/')
+    : '/Web_App_Covoiturage';
+
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+    header(
+        'Location: ' . $base . '/controllers/DriverController.php',
+        true,
+        303
+    );
+    exit;
+}
 
 // Session, accès conducteur ($base, $driverId, $driverName...)
 require_once __DIR__ . '/_init.php';
@@ -58,14 +73,14 @@ if (!function_exists('fmtDate')) {
 }
 
 // Routes
-$urlPublish  = $base . '/views/driver/publish-ride.php';
-$urlRequests = $base . '/views/driver/ride-requests.php';
+$urlPublish  = $base . '/controllers/RideController.php';
+$urlRequests = $base . '/controllers/RideController.php?page=requests';
 $urlVehicles = $base . '/views/driver/vehicles.php';
 $urlDocs     = $base . '/views/driver/upload-docs.php';
 
 $rideStatus = [
     'actif'   => ['Actif',   'dash-badge--active'],
-    'complet' => ['Complet', 'dash-badge--full'],
+    'complet' => ['Places complètes', 'dash-badge--full'],
     'termine' => ['Terminé', 'dash-badge--done'],
     'annule'  => ['Annulé',  'dash-badge--cancel'],
 ];
@@ -173,7 +188,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="dash-filters" id="rideFilters">
                             <button type="button" class="dash-filter is-active" data-filter="all">Tous</button>
                             <button type="button" class="dash-filter" data-filter="actif">Actifs</button>
-                            <button type="button" class="dash-filter" data-filter="complet">Complets</button>
+                            <button type="button" class="dash-filter" data-filter="complet">Places complètes</button>
                         </div>
                     </div>
 
@@ -195,6 +210,9 @@ require_once __DIR__ . '/../includes/header.php';
                                 $total     = max($reserved + $remaining, 1);
                                 $percent   = (int)round($reserved / $total * 100);
                                 $pending   = (int)($r['demandes_en_attente'] ?? 0);
+                                $vehicleIcon = ($r['type_vehicule'] ?? '') === 'moto'
+                                    ? 'bi-scooter'
+                                    : 'bi-car-front';
                             ?>
                                 <div class="dash-ride" data-status="<?= e($st) ?>">
                                     <div class="dash-ride-main">
@@ -206,7 +224,7 @@ require_once __DIR__ . '/../includes/header.php';
                                         <div class="dash-meta">
                                             <span><i class="bi bi-calendar-event"></i> <?= e(fmtDate($r['date_depart'])) ?></span>
                                             <?php if (!empty($r['vehicule'])): ?>
-                                                <span><i class="bi bi-car-front"></i> <?= e($r['vehicule']) ?></span>
+                                                <span><i class="bi <?= e($vehicleIcon) ?>"></i> <?= e($r['vehicule']) ?></span>
                                             <?php endif; ?>
                                             <span><i class="bi bi-tag"></i> <?= number_format((float)$r['prix_de_base'], 0, ',', ' ') ?> DH</span>
                                         </div>
@@ -222,7 +240,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                                     <div class="dash-ride-side">
                                         <span class="dash-badge <?= e($stClass) ?>"><?= e($stLabel) ?></span>
-                                        <a href="<?= e($urlRequests) ?>?ride_id=<?= (int)$r['id'] ?>" class="btn-small">
+                                        <a href="<?= e($urlRequests) ?>&amp;ride_id=<?= (int)$r['id'] ?>" class="btn-small">
                                             <i class="bi bi-inbox"></i> Demandes
                                             <?php if ($pending > 0): ?>
                                                 <span class="dash-count"><?= $pending ?></span>
@@ -294,7 +312,10 @@ require_once __DIR__ . '/../includes/header.php';
             <?php if (empty($history)): ?>
                 <div class="dash-empty">
                     <i class="bi bi-clock-history"></i>
-                    <p>Vos courses terminées apparaîtront ici.</p>
+                    <p>
+                        Les trajets apparaissent ici après leur départ et la validation des PIN.
+                        « Places complètes » signifie qu’il ne reste aucune place, pas que le trajet est terminé.
+                    </p>
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
@@ -338,7 +359,7 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <script>
-// Filtre des trajets publiés (Tous / Actifs / Complets)
+// Filtre des trajets publiés (Tous / Actifs / Places complètes)
 document.addEventListener('DOMContentLoaded', function () {
     var filters = document.querySelectorAll('#rideFilters .dash-filter');
     var rides   = document.querySelectorAll('#rideList .dash-ride');

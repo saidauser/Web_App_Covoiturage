@@ -89,11 +89,17 @@ include __DIR__ . '/../includes/header.php';
                  <?php
 // Dictionnaire intelligent de coordonnées géographiques (Latitude / Longitude) pour les villes et quartiers du Maroc
 $moroccoCoords = [
+    'Agadir'                    => [30.4278, -9.5981],
+    'Béni Mellal'               => [32.3373, -6.3498],
     'Casablanca (Maârif)'       => [33.5785, -7.6366],
     'Casablanca (Sidi Maârouf)' => [33.5333, -7.6500],
     'Casablanca (Centre)'       => [33.5928, -7.6192],
     'Casablanca (Ain Diab)'     => [33.5950, -7.6690],
     'Casablanca'                => [33.5731, -7.5898],
+    'El Jadida'                 => [33.2316, -8.5007],
+    'Essaouira'                 => [31.5085, -9.7595],
+    'Fès'                       => [34.0331, -5.0003],
+    'Kénitra'                   => [34.2610, -6.5802],
     'Rabat (Agdal)'             => [34.0041, -6.8475],
     'Rabat (Hay Riad)'          => [33.9592, -6.8587],
     'Rabat'                     => [34.0209, -6.8416],
@@ -101,15 +107,26 @@ $moroccoCoords = [
     'Mohammedia'                => [33.6820, -7.3828],
     'Bouskoura'                 => [33.4475, -7.4894],
     'Marrakech'                 => [31.6295, -7.9811],
+    'Meknès'                    => [33.8935, -5.5473],
+    'Nador'                     => [35.1681, -2.9335],
+    'Ouarzazate'                => [30.9189, -6.8934],
+    'Oujda'                     => [34.6814, -1.9086],
+    'Safi'                      => [32.2994, -9.2372],
     'Tanger'                    => [35.7595, -5.8340],
-    'Fès'                       => [34.0181, -5.0078]
+    'Tétouan'                   => [35.5889, -5.3626]
 ];
 
-// Récupération sécurisée des coordonnées (avec repli sur Casablanca par défaut)
+// Les nouveaux trajets ont des points précis; les anciens utilisent le centre de leur ville.
 $depName  = $ride['ville_depart'] ?? 'Casablanca';
 $arrName  = $ride['ville_arrivee'] ?? 'Rabat';
-$depCoord = $moroccoCoords[$depName] ?? [33.5731, -7.5898];
-$arrCoord = $moroccoCoords[$arrName] ?? [34.0209, -6.8416];
+$depCoord = is_numeric($ride['depart_latitude'] ?? null)
+    && is_numeric($ride['depart_longitude'] ?? null)
+        ? [(float) $ride['depart_latitude'], (float) $ride['depart_longitude']]
+        : ($moroccoCoords[$depName] ?? [33.5731, -7.5898]);
+$arrCoord = is_numeric($ride['arrivee_latitude'] ?? null)
+    && is_numeric($ride['arrivee_longitude'] ?? null)
+        ? [(float) $ride['arrivee_latitude'], (float) $ride['arrivee_longitude']]
+        : ($moroccoCoords[$arrName] ?? [34.0209, -6.8416]);
 ?>
 
 <!-- ========================================================================== -->
@@ -129,10 +146,12 @@ $arrCoord = $moroccoCoords[$arrName] ?? [34.0209, -6.8416];
 <script>
 document.addEventListener("DOMContentLoaded", function() {
     // Coordonnées PHP injectées en JavaScript
-    var depLat = <?php echo $depCoord[0]; ?>;
-    var depLng = <?php echo $depCoord[1]; ?>;
-    var arrLat = <?php echo $arrCoord[0]; ?>;
-    var arrLng = <?php echo $arrCoord[1]; ?>;
+    var depLat = <?= json_encode($depCoord[0]) ?>;
+    var depLng = <?= json_encode($depCoord[1]) ?>;
+    var arrLat = <?= json_encode($arrCoord[0]) ?>;
+    var arrLng = <?= json_encode($arrCoord[1]) ?>;
+    var depName = <?= json_encode($depName, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    var arrName = <?= json_encode($arrName, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
 
     // Initialisation de la carte centrée entre les deux points
     var map = L.map('liveRideMap', { zoomControl: false }).setView([(depLat + arrLat) / 2, (depLng + arrLng) / 2], 12);
@@ -151,8 +170,10 @@ document.addEventListener("DOMContentLoaded", function() {
         iconAnchor: [7, 7]
     });
 
+    var departurePopup = document.createElement('span');
+    departurePopup.textContent = "Départ : " + depName;
     L.marker([depLat, depLng], { icon: greenIcon }).addTo(map)
-      .bindPopup("<b>Départ :</b> " + "<?php echo htmlspecialchars($depName); ?>");
+      .bindPopup(departurePopup);
 
     // Marqueur d'Arrivée (Noir / Secondaire)
     var darkIcon = L.divIcon({
@@ -162,8 +183,10 @@ document.addEventListener("DOMContentLoaded", function() {
         iconAnchor: [7, 7]
     });
 
+    var arrivalPopup = document.createElement('span');
+    arrivalPopup.textContent = "Arrivée : " + arrName;
     L.marker([arrLat, arrLng], { icon: darkIcon }).addTo(map)
-      .bindPopup("<b>Arrivée :</b> " + "<?php echo htmlspecialchars($arrName); ?>");
+      .bindPopup(arrivalPopup);
 
     // Tracé de la ligne pointillée entre le départ et l'arrivée (Effet GPS)
     var latlngs = [
