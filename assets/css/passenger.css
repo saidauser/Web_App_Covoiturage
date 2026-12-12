@@ -204,6 +204,51 @@
     font-weight: 700;
 }
 
+
+/*---------------------------------*/
+/* Barre de recherche "Pill" InDrive */
+.search-pill-wrapper {
+    background: #ffffff;
+    border-radius: 999px;
+    padding: 10px 24px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    width: 100%;
+}
+
+.search-input-field {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: 0.9rem;
+    font-weight: 600;
+    width: 100%;
+}
+
+.filter-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #f1f5f9;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #475569;
+}
+
+.filter-btn:hover { background: #e2e8f0; }
+
+/* Styles pour les filtres avancés */
+.advanced-filters-row {
+    background: #ffffff;
+    border-top: 1px solid #f1f5f9;
+    padding-top: 15px;
+    margin-top: 10px;
+}
 /* ---------- Cartes trajets ---------- */
 .px-grid {
     display: grid;
@@ -1024,3 +1069,140 @@ body.dark-mode .px-segmented { background: #263a2e; color: #cfe0d5; }
 
 body.dark-mode .px-ticket::before,
 body.dark-mode .px-ticket::after { background: #14231b; }
+/* ---------- Bouton filtres + menu déroulant ---------- */
+.px-filter-dd { position: relative; }
+
+.px-filter-btn {
+    position: relative;
+    width: 50px;
+    height: 50px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--px-field);
+    color: var(--muted);
+    font-size: 18px;
+    transition: .2s;
+}
+
+.px-filter-btn:hover,
+.px-filter-btn[aria-expanded="true"] { background: var(--px-mint); color: var(--green); }
+
+.px-filter-btn.is-active { background: var(--green); color: var(--white); }
+
+.px-filter-count {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--white);
+    border-radius: 999px;
+    background: #dc3545;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.px-filter-menu {
+    width: 290px;
+    margin-top: 12px !important;
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+}
+
+.px-filter-title {
+    margin: 0 0 12px;
+    font-size: 14px;
+    font-weight: 800;
+}
+
+.px-filter-menu .form-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 10px;
+    padding: 0;
+}
+
+.px-filter-menu .form-check-input {
+    float: none;
+    margin: 0;
+    width: 1.1em;
+    height: 1.1em;
+    cursor: pointer;
+}
+
+.px-filter-menu .form-check-input:checked {
+    background-color: var(--green);
+    border-color: var(--green);
+}
+
+.px-filter-menu .form-check-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.px-filter-menu .form-check-label i { color: var(--green); }
+
+.px-filter-sub {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 6px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.px-filter-sub i { color: var(--green); }
+
+.px-filter-menu .px-select { height: 42px; font-size: 13px; }
+
+.px-filter-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--line);
+}
+
+.px-filter-reset {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.px-filter-apply {
+    padding: 9px 20px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--green);
+    color: var(--white);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* Mobile : le menu prend la largeur disponible */
+@media (max-width: 767px) {
+    .px-filter-menu { width: calc(100vw - 48px); }
+}
+
+/* Mode sombre */
+body.dark-mode .px-filter-menu { background: #1d3025; border-color: #2f4739; color: #f1f6f2; }
+body.dark-mode .px-filter-btn { background: #263a2e; color: #cfe0d5; }
