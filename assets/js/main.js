@@ -3,7 +3,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Empêcher les dates passées
     const dateInput = document.getElementById('date');
-
+    document.getElementById('px-filter-reset')?.addEventListener('click', () => {
+    document.querySelectorAll('.px-filter-menu input[type="checkbox"]').forEach(c => c.checked = false);
+    document.getElementById('f-bagage').value = '';
+});
     if (dateInput) {
         const now = new Date();
         const today = new Date(

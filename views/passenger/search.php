@@ -1,12 +1,16 @@
 <?php
 require_once __DIR__ . '/_init.php';
 
+
 $filters = [
-    'depart'  => trim((string) ($_GET['depart'] ?? '')),
-    'arrivee' => trim((string) ($_GET['arrivee'] ?? '')),
-    'date'    => (string) ($_GET['date'] ?? ''),
-    'type'    => in_array($_GET['type'] ?? '', ['voiture', 'moto'], true) ? $_GET['type'] : 'tous',
-    'femmes'  => !empty($_GET['femmes']),
+    'depart'     => trim((string) ($_GET['depart'] ?? '')),
+    'arrivee'    => trim((string) ($_GET['arrivee'] ?? '')),
+    'date'       => (string) ($_GET['date'] ?? ''),
+    'type'       => in_array($_GET['type'] ?? '', ['voiture', 'moto'], true) ? $_GET['type'] : 'tous',
+    'femmes'     => !empty($_GET['femmes']),
+    'non_fumeur' => !empty($_GET['non_fumeur']),
+    'animaux'    => !empty($_GET['animaux']),
+    'bagage'     => in_array($_GET['bagage'] ?? '', ['aucun', 'petit', 'moyen', 'grand'], true) ? $_GET['bagage'] : ''
 ];
 
 $sql = "SELECT r.*, v.type_vehicule, v.marque, v.modele, v.casque_fourni,
@@ -46,13 +50,26 @@ if ($filters['type'] !== 'tous') {
 if ($filters['femmes']) {
     $sql .= " AND r.pref_femmes_uniquement = 1";
 }
+if ($filters['non_fumeur']) {
+    $sql .= " AND r.pref_fumeur = 0";
+}
+if ($filters['animaux']) {
+    $sql .= " AND r.pref_animaux = 1";
+}
+if ($filters['bagage'] !== '') {
+    $sql .= " AND r.taille_bagage = :bagage";
+    $params[':bagage'] = $filters['bagage'];
+}
 $sql .= " ORDER BY r.date_depart ASC LIMIT 50";
 
 $hasSearched = $filters['depart'] !== ''
     || $filters['arrivee'] !== ''
     || $validDate
     || $filters['type'] !== 'tous'
-    || $filters['femmes'];
+    || $filters['femmes']
+    || $filters['non_fumeur']
+    || $filters['animaux']
+    || $filters['bagage'] !== '';
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
@@ -105,10 +122,58 @@ include __DIR__ . '/../includes/header.php';
                 <?php endforeach; ?>
             </fieldset>
 
-            <div class="form-check form-switch px-switch">
-                <input class="form-check-input" type="checkbox" role="switch" id="f-femmes" name="femmes" value="1" <?= $filters['femmes'] ? 'checked' : '' ?>>
-                <label class="form-check-label" for="f-femmes">Entre femmes uniquement</label>
-            </div>
+            <?php
+$activeCount = (int) $filters['femmes']
+             + (int) $filters['non_fumeur']
+             + (int) $filters['animaux']
+             + ($filters['bagage'] !== '' ? 1 : 0);
+?>
+<div class="dropdown px-filter-dd">
+    <button type="button"
+            class="px-filter-btn <?= $activeCount ? 'is-active' : '' ?>"
+            data-bs-toggle="dropdown"
+            data-bs-auto-close="outside"
+            aria-expanded="false"
+            aria-label="Filtres avancés"
+            title="Filtres avancés">
+        <i class="bi bi-sliders" aria-hidden="true"></i>
+        <?php if ($activeCount): ?>
+            <span class="px-filter-count"><?= $activeCount ?></span>
+        <?php endif; ?>
+    </button>
+
+    <div class="dropdown-menu dropdown-menu-end px-filter-menu">
+        <p class="px-filter-title">Filtres avancés</p>
+
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="f-femmes" name="femmes" value="1" <?= $filters['femmes'] ? 'checked' : '' ?>>
+            <label class="form-check-label" for="f-femmes"><i class="bi bi-gender-female"></i> Entre femmes uniquement</label>
+        </div>
+
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="f-nonfumeur" name="non_fumeur" value="1" <?= $filters['non_fumeur'] ? 'checked' : '' ?>>
+            <label class="form-check-label" for="f-nonfumeur"><i class="bi bi-slash-circle"></i> Non-fumeur</label>
+        </div>
+
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="f-animaux" name="animaux" value="1" <?= $filters['animaux'] ? 'checked' : '' ?>>
+            <label class="form-check-label" for="f-animaux"><i class="bi bi-balloon-heart"></i> Animaux acceptés</label>
+        </div>
+
+        <label class="px-filter-sub" for="f-bagage"><i class="bi bi-bag"></i> Taille de bagage</label>
+        <select id="f-bagage" name="bagage" class="form-select px-select">
+            <option value="">Indifférent</option>
+            <?php foreach (['aucun' => 'Aucun', 'petit' => 'Petit', 'moyen' => 'Moyen', 'grand' => 'Grand'] as $v => $l): ?>
+                <option value="<?= $v ?>" <?= $filters['bagage'] === $v ? 'selected' : '' ?>><?= $l ?></option>
+            <?php endforeach; ?>
+        </select>
+
+        <div class="px-filter-actions">
+            <button type="button" class="px-filter-reset" id="px-filter-reset">Réinitialiser</button>
+            <button type="submit" class="px-filter-apply">Appliquer</button>
+        </div>
+    </div>
+</div>
 
             <button type="submit" class="search-submit"><i class="bi bi-search me-2" aria-hidden="true"></i>Rechercher</button>
         </form>
@@ -160,6 +225,7 @@ include __DIR__ . '/../includes/header.php';
                         </p>
 
                         <ul class="px-badges">
+
                             <?php if (!$ride['pref_fumeur']): ?><li><i class="bi bi-slash-circle" aria-hidden="true"></i>Non-fumeur</li><?php endif; ?>
                             <?php if ($ride['pref_musique']): ?><li><i class="bi bi-music-note-beamed" aria-hidden="true"></i>Musique</li><?php endif; ?>
                             <?php if ($ride['pref_animaux']): ?><li><i class="bi bi-heart" aria-hidden="true"></i>Animaux OK</li><?php endif; ?>
@@ -197,5 +263,10 @@ include __DIR__ . '/../includes/header.php';
         <?php endif; ?>
     </div>
 </main>
-
+<script>
+document.getElementById('px-filter-reset')?.addEventListener('click', function () {
+    document.querySelectorAll('.px-filter-menu input[type="checkbox"]').forEach(function (c) { c.checked = false; });
+    document.getElementById('f-bagage').value = '';
+});
+</script>
 <?php include __DIR__ . '/../includes/footer.php'; ?>
