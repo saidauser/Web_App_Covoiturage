@@ -12,7 +12,7 @@ require_once __DIR__ . '/_helpers.php';
  * Démo soutenance : tant que le Pôle Conducteur n'est pas branché,
  * le "conducteur" répond automatiquement. Passer à false en production.
  */
-const AUTO_COUNTER_DEMO = true;
+//const AUTO_COUNTER_DEMO = true;
 
 /** Le passager ne peut pas proposer moins de 50 % du prix conducteur. */
 const MIN_PRICE_RATIO = 0.5;
