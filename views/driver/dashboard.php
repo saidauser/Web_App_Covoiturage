@@ -89,7 +89,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="dash-hero">
             <div>
                 <span class="eyebrow"><i class="bi bi-speedometer2"></i> ESPACE CONDUCTEUR</span>
-                <h1 class="dash-title">Bonjour <?= e($driverName) ?> 👋</h1>
+                <h1 class="dash-title">Bonjour <?= e($driverName) ?></h1>
                 <p class="dash-subtitle">Suivez vos trajets, vos véhicules et vos courses terminées.</p>
             </div>
 
