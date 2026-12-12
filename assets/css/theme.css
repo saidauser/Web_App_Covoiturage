@@ -703,3 +703,25 @@ body.dark-mode .-trust span {
 }
 
 body.dark-mode .-trust i { color: #34c77b; }
+/* STYLES DU MODE SOMBRE */
+body.dark-mode {
+    background-color: #0b0f19 !important;
+    color: #f1f5f9 !important;
+}
+body.dark-mode .search-panel,
+body.dark-mode .feature-card,
+body.dark-mode .step-card,
+body.dark-mode .main-header {
+    background-color: #111827 !important;
+    color: #f1f5f9 !important;
+    border-color: #1f2937 !important;
+}
+body.dark-mode h1, body.dark-mode h2, body.dark-mode h3, body.dark-mode h4, body.dark-mode label {
+    color: #ffffff !important;
+}
+body.dark-mode .field-input input, 
+body.dark-mode .field-input select {
+    background-color: #1f2937 !important;
+    color: #ffffff !important;
+    border-color: #374151 !important;
+}

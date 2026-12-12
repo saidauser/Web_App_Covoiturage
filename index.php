@@ -1,8 +1,9 @@
  
 <?php
-/*
- * InDrive Covoiturage - Accueil public
- */
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+require_once __DIR__ . '/config/Database.php';
 
 $loginUrl = 'views/auth/login.php';
 $registerUrl = 'views/auth/register.php';
@@ -14,15 +15,44 @@ function e($value) {
 $depart = trim($_GET['depart'] ?? '');
 $destination = trim($_GET['destination'] ?? '');
 $date = trim($_GET['date'] ?? '');
-
 $passagers = (int)($_GET['passagers'] ?? 1);
-if ($passagers < 1 || $passagers > 8) {
-    $passagers = 1;
-}
 
-$searchSubmitted = isset($_GET['depart'])
-    || isset($_GET['destination'])
-    || isset($_GET['date']);
+$searchSubmitted = isset($_GET['depart']) || isset($_GET['destination']) || isset($_GET['date']);
+$rides = [];
+
+// SI L'UTILISATEUR A LANCÉ UNE RECHERCHE : INTERROGER MYSQL
+if ($searchSubmitted && ($depart !== '' || $destination !== '')) {
+    try {
+        $db = Database::getInstance();
+        $sql = "SELECT r.*, v.type_vehicule, v.marque, v.modele, u.prenom, u.nom, u.photo, d.note_moyenne
+                FROM rides r
+                JOIN vehicles v ON v.id = r.vehicle_id
+                JOIN users u    ON u.id = r.driver_id
+                JOIN drivers d  ON d.user_id = r.driver_id
+                WHERE r.statut = 'actif' AND r.places_restantes >= :passagers";
+        
+        $params = [':passagers' => $passagers];
+
+        if ($depart !== '') {
+            $sql .= " AND r.ville_depart LIKE :depart";
+            $params[':depart'] = '%' . $depart . '%';
+        }
+        if ($destination !== '') {
+            $sql .= " AND r.ville_arrivee LIKE :destination";
+            $params[':destination'] = '%' . $destination . '%';
+        }
+        if ($date !== '') {
+            $sql .= " AND DATE(r.date_depart) = :date";
+            $params[':date'] = $date;
+        }
+
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        $rides = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Exception $e) {
+        $rides = [];
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -299,29 +329,38 @@ $searchSubmitted = isset($_GET['depart'])
                 </button>
 
             </form>
-
             <?php if ($searchSubmitted): ?>
+                <div class="mt-4 pt-3 border-top">
+                    <h4 class="fw-bold mb-3" style="font-size: 1.1rem; color: #121212;">
+                        Résultats de recherche (<?= count($rides) ?>)
+                    </h4>
 
-                <div class="search-notice" role="status">
-
-                    <i class="bi bi-check-circle"></i>
-
-                    Recherche reçue :
-                    <?= e($depart) ?> →
-                    <?= e($destination) ?>.
-
-                    <br>
-
-                    <small>
-                        Les critères sont prêts.
-                        Connectez maintenant ce formulaire
-                        à votre contrôleur de recherche pour afficher
-                        les trajets disponibles.
-                    </small>
-
+                    <?php if (empty($rides)): ?>
+                        <div class="alert alert-warning small py-2">
+                            Aucun trajet ne correspond à votre recherche. Essayez d'autres villes.
+                        </div>
+                    <?php else: ?>
+                        <div class="d-flex flex-column gap-3" style="max-height: 400px; overflow-y: auto;">
+                            <?php foreach ($rides as $ride): ?>
+                                <div class="p-3 rounded-4 bg-light border d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <strong class="d-block text-dark"><?= e($ride['ville_depart']) ?> ➔ <?= e($ride['ville_arrivee']) ?></strong>
+                                        <small class="text-muted"><?= date('d/m/Y à H:i', strtotime($ride['date_depart'])) ?> • <?= (int)$ride['places_restantes'] ?> places</small>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="fw-bold text-success d-block"><?= number_format($ride['prix_de_base'], 0) ?> MAD</span>
+                                        <a href="views/passenger/ride-details.php?id=<?= $ride['id'] ?>" class="btn btn-sm btn-dark rounded-pill px-3 mt-1" style="font-size: 0.75rem;">Voir</a>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
                 </div>
-
             <?php endif; ?>
+            
+
+
+           
 
         </div>
 
