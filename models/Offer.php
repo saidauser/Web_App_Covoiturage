@@ -87,17 +87,26 @@ class Offer
     }
 
     /** Offres reçues par un conducteur (utile pour le Pôle Conducteur). */
-    public function getByDriver(int $driverId): array
+    public function getByDriver(int $driverId, ?int $rideId = null): array
     {
-        $stmt = $this->db->prepare(
-            "SELECT o.*, r.ville_depart, r.ville_arrivee, r.prix_de_base, u.prenom, u.nom
+        $sql =
+            "SELECT o.*, r.ville_depart, r.ville_arrivee, r.date_depart,
+                    r.prix_de_base, r.statut AS ride_statut, u.prenom, u.nom
              FROM ride_offers o
              JOIN rides r ON r.id = o.ride_id
              JOIN users u ON u.id = o.passenger_id
              WHERE r.driver_id = :driver_id
-             ORDER BY o.updated_at DESC"
-        );
-        $stmt->execute([':driver_id' => $driverId]);
+               AND o.statut IN ('proposee', 'contre_offre')";
+        $params = [':driver_id' => $driverId];
+
+        if ($rideId !== null) {
+            $sql .= ' AND r.id = :ride_id';
+            $params[':ride_id'] = $rideId;
+        }
+
+        $sql .= ' ORDER BY o.updated_at DESC, o.id DESC';
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 }

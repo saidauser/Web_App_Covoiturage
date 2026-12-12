@@ -23,12 +23,19 @@ if (!function_exists('driverRequestEscape')) {
 
 $requestsUrl = $base . '/controllers/RideController.php?page=requests';
 $publishUrl = $base . '/controllers/RideController.php';
+$offersUrl = $base . '/controllers/OfferController.php';
 $statusLabels = [
     'en_attente' => 'En attente',
     'confirmee' => 'Confirmée',
     'refusee' => 'Refusée',
     'annulee' => 'Annulée',
     'terminee' => 'Terminée',
+];
+$offerStatusLabels = [
+    'proposee' => ['En attente de votre décision', 'warning'],
+    'contre_offre' => ['Contre-offre envoyée', 'info'],
+    'acceptee' => ['Prix accepté', 'success'],
+    'refusee' => ['Refusée', 'secondary'],
 ];
 $flashType = ($flash['type'] ?? '') === 'error'
     ? 'danger'
@@ -45,7 +52,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div>
             <span class="text-success fw-bold small">ESPACE CONDUCTEUR</span>
             <h1 class="h2 mb-1">Demandes de réservation</h1>
-            <p class="text-secondary mb-0">Accepte ou refuse les demandes reçues pour tes trajets.</p>
+            <p class="text-secondary mb-0">Traite les propositions de prix et consulte les réservations reçues.</p>
         </div>
         <a class="btn btn-outline-secondary" href="<?= driverRequestEscape($base) ?>/controllers/RideController.php">
             <i class="bi bi-arrow-left" aria-hidden="true"></i> Mes trajets
@@ -78,13 +85,131 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
     </form>
 
-    <?php if (empty($requests)): ?>
+    <?php if (empty($requests) && empty($offers)): ?>
         <div class="card border-0 shadow-sm p-4 text-center">
             <i class="bi bi-inbox fs-1 text-success" aria-hidden="true"></i>
-            <h2 class="h5 mt-2">Aucune demande reçue</h2>
-            <p class="text-secondary mb-0">Les demandes de réservation apparaîtront ici.</p>
+            <h2 class="h5 mt-2">Aucune demande ni proposition reçue</h2>
+            <p class="text-secondary mb-0">Les réservations directes et offres de prix apparaîtront ici.</p>
         </div>
-    <?php else: ?>
+    <?php endif; ?>
+
+    <?php if (!empty($offers)): ?>
+        <section class="mb-4" aria-labelledby="offers-title">
+            <div class="mb-3">
+                <h2 class="h4 mb-1" id="offers-title">Propositions de prix</h2>
+                <p class="text-secondary mb-0">
+                    Une offre reste en attente jusqu’à ta décision. Après acceptation du prix, le passager doit finaliser sa réservation et son paiement.
+                </p>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle bg-white shadow-sm">
+                    <thead>
+                        <tr>
+                            <th>Passager</th>
+                            <th>Trajet</th>
+                            <th>Départ</th>
+                            <th>Prix proposé</th>
+                            <th>Ta contre-offre</th>
+                            <th>État</th>
+                            <th>Décision</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($offers as $offer): ?>
+                            <?php
+                            $offerStatus = $offerStatusLabels[$offer['statut']]
+                                ?? [$offer['statut'], 'secondary'];
+                            $canManageOffer = $offer['statut'] === 'proposee'
+                                && $offer['ride_statut'] === 'actif'
+                                && strtotime($offer['date_depart']) > time();
+                            $counterMinimum = number_format(
+                                (float) $offer['prix_propose'] + 0.01,
+                                2,
+                                '.',
+                                ''
+                            );
+                            ?>
+                            <tr>
+                                <td><?= driverRequestEscape(trim($offer['prenom'] . ' ' . $offer['nom'])) ?></td>
+                                <td>
+                                    <?= driverRequestEscape($offer['ville_depart']) ?>
+                                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                                    <?= driverRequestEscape($offer['ville_arrivee']) ?>
+                                </td>
+                                <td><?= driverRequestEscape(date('d/m/Y H:i', strtotime($offer['date_depart']))) ?></td>
+                                <td class="fw-semibold"><?= number_format((float) $offer['prix_propose'], 2, ',', ' ') ?> DH</td>
+                                <td>
+                                    <?= $offer['contre_offre_prix'] !== null
+                                        ? number_format((float) $offer['contre_offre_prix'], 2, ',', ' ') . ' DH'
+                                        : '—' ?>
+                                </td>
+                                <td>
+                                    <span class="badge rounded-pill text-bg-<?= driverRequestEscape($offerStatus[1]) ?>">
+                                        <?= driverRequestEscape($offerStatus[0]) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <?php if ($canManageOffer): ?>
+                                        <div class="d-flex flex-column gap-2">
+                                            <form method="post" action="<?= driverRequestEscape($offersUrl) ?>?action=driver_accept">
+                                                <input type="hidden" name="csrf_token" value="<?= driverRequestEscape($csrf) ?>">
+                                                <input type="hidden" name="form_redirect" value="1">
+                                                <input type="hidden" name="offer_id" value="<?= (int) $offer['id'] ?>">
+                                                <button class="btn btn-sm btn-success w-100" type="submit">Accepter le prix</button>
+                                            </form>
+                                            <?php if ((float) $offer['prix_propose'] < (float) $offer['prix_de_base']): ?>
+                                                <details>
+                                                    <summary class="btn btn-sm btn-outline-success">Faire une contre-offre</summary>
+                                                    <form method="post" action="<?= driverRequestEscape($offersUrl) ?>?action=counter" class="mt-2">
+                                                        <input type="hidden" name="csrf_token" value="<?= driverRequestEscape($csrf) ?>">
+                                                        <input type="hidden" name="form_redirect" value="1">
+                                                        <input type="hidden" name="offer_id" value="<?= (int) $offer['id'] ?>">
+                                                        <label class="form-label small" for="counter-price-<?= (int) $offer['id'] ?>">Prix proposé (MAD)</label>
+                                                        <input
+                                                            class="form-control form-control-sm mb-2"
+                                                            id="counter-price-<?= (int) $offer['id'] ?>"
+                                                            type="number"
+                                                            name="contre_offre_prix"
+                                                            min="<?= driverRequestEscape($counterMinimum) ?>"
+                                                            max="<?= driverRequestEscape(number_format((float) $offer['prix_de_base'], 2, '.', '')) ?>"
+                                                            step="0.01"
+                                                            value="<?= driverRequestEscape(number_format((float) $offer['prix_de_base'], 2, '.', '')) ?>"
+                                                            required
+                                                        >
+                                                        <button class="btn btn-sm btn-outline-success w-100" type="submit">Envoyer la contre-offre</button>
+                                                    </form>
+                                                </details>
+                                            <?php endif; ?>
+                                            <form
+                                                method="post"
+                                                action="<?= driverRequestEscape($offersUrl) ?>?action=driver_refuse"
+                                                onsubmit="return confirm('Refuser cette proposition de prix ?');"
+                                            >
+                                                <input type="hidden" name="csrf_token" value="<?= driverRequestEscape($csrf) ?>">
+                                                <input type="hidden" name="form_redirect" value="1">
+                                                <input type="hidden" name="offer_id" value="<?= (int) $offer['id'] ?>">
+                                                <button class="btn btn-sm btn-outline-danger w-100" type="submit">Refuser</button>
+                                            </form>
+                                        </div>
+                                    <?php elseif ($offer['statut'] === 'acceptee'): ?>
+                                        <span class="text-secondary">En attente de la réservation du passager</span>
+                                    <?php elseif ($offer['statut'] === 'contre_offre'): ?>
+                                        <span class="text-secondary">En attente de la réponse du passager</span>
+                                    <?php else: ?>
+                                        <span class="text-secondary">—</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    <?php endif; ?>
+
+    <?php if (!empty($requests)): ?>
+        <section aria-labelledby="bookings-title">
+            <h2 class="h4 mb-3" id="bookings-title">Réservations reçues</h2>
         <div class="table-responsive">
             <table class="table table-hover align-middle bg-white shadow-sm">
                 <thead>
@@ -151,6 +276,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </tbody>
             </table>
         </div>
+        </section>
     <?php endif; ?>
 </div>
 

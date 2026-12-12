@@ -61,6 +61,12 @@ switch ($action) {
                 && (int) $offer['ride_id'] === $rideId
                 && $offer['statut'] === 'acceptee') {
                 $unitPrice = Offer::agreedPrice($offer);
+            } else {
+                redirectWithFlash(
+                    $back,
+                    'danger',
+                    'Le prix négocié n’est pas encore accepté par le conducteur.'
+                );
             }
         }
 

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../views/driver/_init.php';
 require_once __DIR__ . '/../models/Ride.php';
+require_once __DIR__ . '/../models/Offer.php';
 
 class RideController
 {
@@ -197,6 +198,10 @@ class RideController
 
         $rides = $this->rideModel->getByDriver($this->driverId);
         $requests = $this->rideModel->getRequests(
+            $this->driverId,
+            $rideId
+        );
+        $offers = (new Offer(Database::getInstance()))->getByDriver(
             $this->driverId,
             $rideId
         );
