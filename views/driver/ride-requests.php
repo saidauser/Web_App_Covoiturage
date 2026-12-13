@@ -230,6 +230,9 @@ require_once __DIR__ . '/../includes/header.php';
                         $canRespond = $request['booking_statut'] === 'en_attente'
                             && in_array($request['ride_statut'], ['actif', 'complet'], true)
                             && strtotime($request['date_depart']) > time();
+                        $canValidatePin = $request['booking_statut'] === 'confirmee'
+                            && ($request['paiement_statut'] ?? '') === 'bloque'
+                            && in_array($request['ride_statut'], ['actif', 'complet'], true);
                         $bookingStatus = $statusLabels[$request['booking_statut']]
                             ?? $request['booking_statut'];
                         ?>
@@ -267,6 +270,14 @@ require_once __DIR__ . '/../includes/header.php';
                                             <button class="btn btn-sm btn-outline-danger" type="submit">Refuser</button>
                                         </form>
                                     </div>
+                                <?php elseif ($canValidatePin): ?>
+                                    <a
+                                        class="btn btn-sm btn-outline-success"
+                                        href="<?= driverRequestEscape($base) ?>/views/driver/validate-pin.php?booking_id=<?= (int) $request['booking_id'] ?>"
+                                    >
+                                        <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                                        Valider PIN
+                                    </a>
                                 <?php else: ?>
                                     <span class="text-secondary">—</span>
                                 <?php endif; ?>

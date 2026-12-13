@@ -27,7 +27,7 @@ $flashType = ($flash['type'] ?? '') === 'error'
     ? 'danger'
     : (($flash['type'] ?? '') === 'success' ? 'success' : 'info');
 
-require_once __DIR__ . '/../includes/header.php';
+require_once __DIR__ . '/header.php';
 ?>
 
 <script>document.title = 'Mes notifications | InDrive Covoiturage';</script>
@@ -35,12 +35,12 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="container py-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <span class="text-success fw-bold small">ESPACE CONDUCTEUR</span>
+            <span class="text-success fw-bold small"><?= driverNotificationEscape($notificationAreaLabel) ?></span>
             <h1 class="h2 mb-1">Mes notifications</h1>
-            <p class="text-secondary mb-0">Consulte, recherche et organise les notifications reçues.</p>
+            <p class="text-secondary mb-0"><?= driverNotificationEscape($notificationPageDescription) ?></p>
         </div>
-        <a class="btn btn-outline-secondary" href="<?= driverNotificationEscape($base) ?>/controllers/DriverController.php">
-            <i class="bi bi-arrow-left" aria-hidden="true"></i> Tableau de bord
+        <a class="btn btn-outline-secondary" href="<?= driverNotificationEscape($notificationBackUrl) ?>">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i> <?= driverNotificationEscape($notificationBackLabel) ?>
         </a>
     </div>
 
@@ -125,15 +125,15 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
     </div>
 
-    <?php if (empty($driverNotifications)): ?>
+    <?php if (empty($notificationsForPage)): ?>
         <div class="card border-0 shadow-sm p-4 text-center">
             <i class="bi bi-bell-slash fs-1 text-success" aria-hidden="true"></i>
             <h2 class="h5 mt-2">Aucune notification trouvée</h2>
-            <p class="text-secondary mb-0">Essaie de modifier les filtres ou la recherche.</p>
+            <p class="text-secondary mb-0">Essayez de modifier les filtres ou la recherche.</p>
         </div>
     <?php else: ?>
         <div class="d-flex flex-column gap-3">
-            <?php foreach ($driverNotifications as $notification): ?>
+            <?php foreach ($notificationsForPage as $notification): ?>
                 <?php
                 $createdAt = strtotime((string) $notification['created_at']);
                 $isRead = (int) $notification['is_read'] === 1;
@@ -245,4 +245,4 @@ require_once __DIR__ . '/../includes/header.php';
     <?php endif; ?>
 </div>
 
-<?php require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php require_once __DIR__ . '/footer.php'; ?>

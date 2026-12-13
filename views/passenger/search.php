@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/_init.php';
+require_once __DIR__ . '/../../models/Review.php';
 
 
 $filters = [
@@ -74,6 +75,8 @@ $hasSearched = $filters['depart'] !== ''
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $rides = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$reviewModel = new Review($pdo);
+$reviewsByDriver = [];
 
 $bagageLabels = ['aucun' => 'Sans bagage', 'petit' => 'Petit bagage', 'moyen' => 'Bagage moyen', 'grand' => 'Grand bagage'];
 $flash = takeFlash();
@@ -82,7 +85,7 @@ $pageTitle = 'Rechercher un trajet';
 include __DIR__ . '/../includes/header.php';
 
 ?>
-<link rel="stylesheet" href="../../assets/css/passenger.css">
+<link rel="stylesheet" href="../../assets/css/passenger.css?v=<?= filemtime(__DIR__ . '/../../assets/css/passenger.css') ?>">
 
 <main class="px-page">
     <div class="container">
@@ -202,6 +205,12 @@ $activeCount = (int) $filters['femmes']
                 <?php foreach ($rides as $ride):
                     $isMoto = $ride['type_vehicule'] === 'moto';
                     $co2 = round((float) $ride['distance_km'] * ($isMoto ? 0.08 : 0.12), 1);
+                    $driverId = (int) $ride['driver_id'];
+                    if (!array_key_exists($driverId, $reviewsByDriver)) {
+                        $reviewsByDriver[$driverId] = $reviewModel->getForDriver($driverId, 5);
+                    }
+                    $driverReviews = $reviewsByDriver[$driverId];
+                    $reviewsPanelId = 'driver-reviews-' . (int) $ride['id'];
                 ?>
                     <article class="px-card">
                         <div class="px-card-top">
@@ -248,7 +257,45 @@ $activeCount = (int) $filters['femmes']
                                     <i class="bi <?= $isMoto ? 'bi-scooter' : 'bi-car-front-fill' ?>" aria-hidden="true"></i>
                                     <?= h($ride['marque'] . ' ' . $ride['modele']) ?>
                                 </p>
+                                <button type="button" class="btn-outline-login px-driver-reviews-toggle"
+                                        data-bs-toggle="collapse" data-bs-target="#<?= h($reviewsPanelId) ?>"
+                                        aria-expanded="false" aria-controls="<?= h($reviewsPanelId) ?>">
+                                    <i class="bi bi-chat-square-text" aria-hidden="true"></i>
+                                    Voir les avis<?= $driverReviews ? ' (' . count($driverReviews) . ')' : '' ?>
+                                </button>
                             </div>
+                        </div>
+
+                        <div class="collapse" id="<?= h($reviewsPanelId) ?>">
+                            <section class="px-card-reviews" aria-label="Avis sur le conducteur">
+                                <?php if ($driverReviews): ?>
+                                    <ul class="px-reviews">
+                                        <?php foreach ($driverReviews as $review): ?>
+                                            <?php
+                                            $reviewerName = trim((string) ($review['prenom'] ?? '') . ' ' . (string) ($review['nom'] ?? ''));
+                                            $reviewDate = strtotime((string) $review['created_at']);
+                                            ?>
+                                            <li>
+                                                <p class="px-review-head">
+                                                    <strong><?= h($reviewerName !== '' ? $reviewerName : 'Passager') ?></strong>
+                                                    <span><i class="bi bi-star-fill" aria-hidden="true"></i> <?= number_format((float) $review['note_globale'], 1, ',', '') ?>/5</span>
+                                                </p>
+                                                <p class="small">
+                                                    <?= h($review['ville_depart'] . ' → ' . $review['ville_arrivee']) ?>
+                                                    <?php if ($reviewDate): ?>
+                                                        · <time datetime="<?= h($review['created_at']) ?>"><?= date('d/m/Y', $reviewDate) ?></time>
+                                                    <?php endif; ?>
+                                                </p>
+                                                <?php if ($review['commentaire']): ?>
+                                                    <p><?= nl2br(h($review['commentaire'])) ?></p>
+                                                <?php endif; ?>
+                                            </li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                <?php else: ?>
+                                    <p class="mb-0 small text-secondary">Ce conducteur n’a pas encore reçu d’avis.</p>
+                                <?php endif; ?>
+                            </section>
                         </div>
 
                         <div class="px-actions">

@@ -40,7 +40,14 @@ $error = '';
 $success = (string) ($_SESSION['driver_pin_success'] ?? '');
 unset($_SESSION['driver_pin_success']);
 
-$selectedBookingId = 0;
+$requestedBookingId = filter_var(
+    $_GET['booking_id'] ?? null,
+    FILTER_VALIDATE_INT,
+    ['options' => ['min_range' => 1]]
+);
+$selectedBookingId = $requestedBookingId === false
+    ? 0
+    : (int) $requestedBookingId;
 $bookings = [];
 $listAvailable = true;
 
@@ -386,6 +393,21 @@ try {
 
     $statement->execute([':driver_id' => $driverId]);
     $bookings = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && $selectedBookingId > 0) {
+        $bookingIsAvailable = false;
+        foreach ($bookings as $booking) {
+            if ((int) $booking['id'] === $selectedBookingId) {
+                $bookingIsAvailable = true;
+                break;
+            }
+        }
+
+        if (!$bookingIsAvailable) {
+            $selectedBookingId = 0;
+            $error = 'Cette réservation n’est pas disponible pour la validation du PIN.';
+        }
+    }
 } catch (PDOException $exception) {
     error_log(
         'Liste des réservations PIN : ' . $exception->getMessage()
@@ -549,6 +571,7 @@ $isBlocked = (int) $attempts['blocked_until'] > time();
 <body>
 <main>
     <section class="card" aria-labelledby="page-title">
+        <p><a href="/Web_App_Covoiturage/controllers/RideController.php?page=requests">← Retour aux demandes reçues</a></p>
         <p class="eyebrow">Espace conducteur</p>
 
         <h1 id="page-title">Valider le code PIN</h1>

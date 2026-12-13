@@ -413,6 +413,44 @@
 .px-driver-sub .bi-star-fill,
 .px-review-head .bi-star-fill { color: #f5a524; }
 
+.px-driver-reviews-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    padding: 5px 11px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--white);
+    color: var(--green-dark);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: color .2s, border-color .2s, background-color .2s;
+}
+
+.px-driver-reviews-toggle:hover {
+    border-color: var(--green);
+    background: var(--px-mint);
+    color: var(--green-dark);
+}
+
+.px-driver-reviews-toggle:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+.px-card-reviews {
+    margin-top: 4px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--px-field);
+}
+
+.px-card-reviews .px-reviews { gap: 10px; }
+.px-card-reviews .px-reviews li { padding-bottom: 10px; }
+
 .px-actions {
     display: flex;
     flex-wrap: wrap;

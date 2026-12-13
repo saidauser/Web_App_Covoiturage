@@ -44,13 +44,9 @@ if ($isLogged && $userId > 0) {
         }
     }
 
-    // C. Récupération du vrai dégagement CO2 depuis la BDD (passengers ou drivers)
+    // C. Le badge CO2 concerne les passagers ; le conducteur consulte ses avis sur son profil.
     if ($role === 'passenger') {
         $stmtCo2 = $db->prepare("SELECT co2_economise_total FROM passengers WHERE user_id = :id LIMIT 1");
-        $stmtCo2->execute([':id' => $userId]);
-        $co2Saved = (float) ($stmtCo2->fetchColumn() ?: 0.0);
-    } elseif ($role === 'driver') {
-        $stmtCo2 = $db->prepare("SELECT co2_economise_total FROM drivers WHERE user_id = :id LIMIT 1");
         $stmtCo2->execute([':id' => $userId]);
         $co2Saved = (float) ($stmtCo2->fetchColumn() ?: 0.0);
     }
@@ -144,6 +140,12 @@ if (!function_exists('activeClass')) {
                             Demandes reçues
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link px-3 py-1 rounded-pill <?= activeClass($currentPage === 'validate-pin.php') ?>"
+                           href="/Web_App_Covoiturage/views/driver/validate-pin.php">
+                            Valider PIN
+                        </a>
+                    </li>
 
                 <!-- C. SI L'UTILISATEUR EST UN ADMINISTRATEUR -->
                 <?php elseif ($isLogged && $role === 'admin'): ?>
@@ -207,10 +209,12 @@ if ($isLogged) {
             <div class="d-flex align-items-center gap-3 ms-auto mt-3 mt-lg-0">
                 
                 <?php if ($isLogged): ?>
-                    <!-- Badge CO2 Écologique Réel de la BDD -->
-                    <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 rounded-pill" style="background: #e8f5e9; border: 1px solid #c8e6c9;">
-                        <span class="small fw-bold text-success">+<?= number_format((float) $co2Saved, 1, ',', ' ') ?> kg CO₂</span>
-                    </div>
+                    <!-- Le CO2 économisé concerne uniquement les passagers. -->
+                    <?php if ($role === 'passenger'): ?>
+                        <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 rounded-pill" style="background: #e8f5e9; border: 1px solid #c8e6c9;">
+                            <span class="small fw-bold text-success">+<?= number_format((float) $co2Saved, 1, ',', ' ') ?> kg CO₂</span>
+                        </div>
+                    <?php endif; ?>
 
                     <!-- Cloche de Notifications Interactive -->
                     <div class="dropdown">
@@ -243,11 +247,13 @@ if ($isLogged) {
                                     </li>
                                 <?php endforeach; ?>
                             <?php endif; ?>
-                            <?php if ($role === 'driver'): ?>
+                            <?php if ($role === 'driver' || $role === 'passenger'): ?>
                                 <li><hr class="dropdown-divider my-1"></li>
                                 <li>
                                     <a class="dropdown-item rounded-3 small py-2 text-success fw-semibold"
-                                       href="/Web_App_Covoiturage/controllers/DriverNotificationController.php">
+                                       href="<?= $role === 'driver'
+                                           ? '/Web_App_Covoiturage/controllers/DriverNotificationController.php'
+                                           : '/Web_App_Covoiturage/controllers/PassengerNotificationController.php' ?>">
                                         <i class="bi bi-gear me-2" aria-hidden="true"></i>Gérer mes notifications
                                     </a>
                                 </li>

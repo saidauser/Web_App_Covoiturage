@@ -83,12 +83,15 @@ class Review
     public function getForDriver(int $driverId, int $limit = 5): array
     {
         $stmt = $this->db->prepare(
-            "SELECT rv.*, u.prenom, u.photo FROM reviews rv
+            "SELECT rv.*, u.prenom, u.nom, u.photo,
+                    r.ville_depart, r.ville_arrivee
+             FROM reviews rv
              JOIN users u ON u.id = rv.reviewer_id
+             JOIN rides r ON r.id = rv.ride_id
              WHERE rv.reviewed_id = :id ORDER BY rv.created_at DESC LIMIT :lim"
         );
         $stmt->bindValue(':id', $driverId, PDO::PARAM_INT);
-        $stmt->bindValue(':lim', $limit, PDO::PARAM_INT);
+        $stmt->bindValue(':lim', max(1, min(50, $limit)), PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }

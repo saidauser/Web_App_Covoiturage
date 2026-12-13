@@ -146,9 +146,12 @@ $userStmt = $db->prepare("SELECT id, nom, prenom, email, telephone, photo, bio, 
 $userStmt->execute([':id' => $userId]);
 $user = $userStmt->fetch(PDO::FETCH_ASSOC);
 
-// Statistiques CO2
+// Statistiques passager et avis conducteur
 $co2Saved = 0.0;
 $nbTrajets = 0;
+$driverRating = 0.0;
+$driverReviewCount = 0;
+$driverReviews = [];
 if (($user['role'] ?? '') === 'passenger') {
     $stmtPass = $db->prepare("SELECT co2_economise_total, nb_trajets_reserves FROM passengers WHERE user_id = :id");
     $stmtPass->execute([':id' => $userId]);
@@ -156,9 +159,22 @@ if (($user['role'] ?? '') === 'passenger') {
     $co2Saved  = (float) ($pData['co2_economise_total'] ?? 0.0);
     $nbTrajets = (int) ($pData['nb_trajets_reserves'] ?? 0);
 } elseif (($user['role'] ?? '') === 'driver') {
-    $stmtDriver = $db->prepare("SELECT co2_economise_total FROM drivers WHERE user_id = :id");
-    $stmtDriver->execute([':id' => $userId]);
-    $co2Saved = (float) ($stmtDriver->fetchColumn() ?: 0.0);
+    require_once __DIR__ . '/../../models/Review.php';
+    $stmtDriver = $db->prepare("
+        SELECT note_moyenne,
+               (SELECT COUNT(*) FROM reviews WHERE reviewed_id = :reviewed_id) AS review_count
+        FROM drivers
+        WHERE user_id = :id
+        LIMIT 1
+    ");
+    $stmtDriver->execute([
+        ':reviewed_id' => $userId,
+        ':id' => $userId,
+    ]);
+    $driverSummary = $stmtDriver->fetch(PDO::FETCH_ASSOC) ?: [];
+    $driverRating = (float) ($driverSummary['note_moyenne'] ?? 0.0);
+    $driverReviewCount = (int) ($driverSummary['review_count'] ?? 0);
+    $driverReviews = (new Review($db))->getForDriver($userId, 10);
 }
 
 // Photo réelle ou défaut
@@ -195,7 +211,7 @@ include_once __DIR__ . '/../includes/header.php';
 
     <div class="row g-4 align-items-start">
         
-        <!-- COLONNE GAUCHE : APERÇU UTILISATEUR & SCORE CO2 -->
+        <!-- COLONNE GAUCHE : APERÇU UTILISATEUR ET INDICATEURS DU RÔLE -->
         <div class="col-lg-4">
             <div class="app-card text-center p-4">
                 <div class="position-relative d-inline-block mb-3">
@@ -211,14 +227,30 @@ include_once __DIR__ . '/../includes/header.php';
                     <?= htmlspecialchars($user['role'] ?? 'Utilisateur') ?>
                 </span>
 
-                <div class="d-flex justify-content-between border-top pt-3 small text-muted">
-                    <span>Trajets réservés</span>
-                    <strong class="text-dark"><?= $nbTrajets ?></strong>
-                </div>
-                <div class="d-flex justify-content-between pt-2 small text-muted">
-                    <span>CO₂ économisé</span>
-                    <strong class="text-success fw-bold">+<?= number_format($co2Saved, 1, ',', ' ') ?> kg</strong>
-                </div>
+                <?php if (($user['role'] ?? '') === 'passenger'): ?>
+                    <div class="d-flex justify-content-between border-top pt-3 small text-muted">
+                        <span>Trajets réservés</span>
+                        <strong class="text-dark"><?= $nbTrajets ?></strong>
+                    </div>
+                    <div class="d-flex justify-content-between pt-2 small text-muted">
+                        <span>CO₂ économisé</span>
+                        <strong class="text-success fw-bold">+<?= number_format($co2Saved, 1, ',', ' ') ?> kg</strong>
+                    </div>
+                <?php elseif (($user['role'] ?? '') === 'driver'): ?>
+                    <div class="border-top pt-3">
+                        <div class="d-flex justify-content-between small text-muted">
+                            <span>Note moyenne</span>
+                            <strong class="text-success">
+                                <i class="bi bi-star-fill" aria-hidden="true"></i>
+                                <?= $driverReviewCount > 0 ? number_format($driverRating, 1, ',', '') . ' / 5' : 'Pas encore noté' ?>
+                            </strong>
+                        </div>
+                        <div class="d-flex justify-content-between pt-2 small text-muted">
+                            <span>Avis des passagers</span>
+                            <strong class="text-dark"><?= $driverReviewCount ?></strong>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -307,6 +339,66 @@ include_once __DIR__ . '/../includes/header.php';
                     </button>
                 </form>
             </div>
+
+            <?php if (($user['role'] ?? '') === 'driver'): ?>
+                <section class="app-card p-4 mt-4" aria-labelledby="driver-reviews-title">
+                    <h5 class="fw-bold mb-3 d-flex align-items-center gap-2 text-dark" id="driver-reviews-title">
+                        <i class="bi bi-chat-square-text-fill text-success" aria-hidden="true"></i>
+                        Avis et notes des passagers
+                    </h5>
+
+                    <?php if (empty($driverReviews)): ?>
+                        <p class="text-secondary mb-0">Vous n’avez pas encore reçu d’avis après un trajet terminé.</p>
+                    <?php else: ?>
+                        <p class="text-secondary small mb-3">
+                            <?= $driverReviewCount ?> avis au total · note moyenne
+                            <strong class="text-success"><?= number_format($driverRating, 1, ',', '') ?>/5</strong>
+                            · affichage des <?= count($driverReviews) ?> plus récents
+                        </p>
+
+                        <div class="d-flex flex-column gap-3">
+                            <?php foreach ($driverReviews as $review): ?>
+                                <?php
+                                $reviewDate = strtotime((string) $review['created_at']);
+                                $reviewerName = trim((string) ($review['prenom'] ?? '') . ' ' . (string) ($review['nom'] ?? ''));
+                                $reviewerName = $reviewerName !== '' ? $reviewerName : 'Passager';
+                                ?>
+                                <article class="border rounded-3 p-3">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                                        <div>
+                                            <strong><?= htmlspecialchars($reviewerName, ENT_QUOTES, 'UTF-8') ?></strong>
+                                            <div class="small text-secondary">
+                                                <?= htmlspecialchars($review['ville_depart'] . ' → ' . $review['ville_arrivee'], ENT_QUOTES, 'UTF-8') ?>
+                                            </div>
+                                        </div>
+                                        <div class="text-end">
+                                            <span class="text-warning fw-bold">
+                                                <i class="bi bi-star-fill" aria-hidden="true"></i>
+                                                <?= number_format((float) $review['note_globale'], 1, ',', '') ?>/5
+                                            </span>
+                                            <?php if ($reviewDate): ?>
+                                                <time class="d-block small text-secondary" datetime="<?= htmlspecialchars((string) $review['created_at'], ENT_QUOTES, 'UTF-8') ?>">
+                                                    <?= date('d/m/Y', $reviewDate) ?>
+                                                </time>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-3 small text-secondary mt-2">
+                                        <span>Ponctualité : <?= number_format((float) $review['note_ponctualite'], 1, ',', '') ?>/5</span>
+                                        <span>Courtoisie : <?= number_format((float) $review['note_courtoisie'], 1, ',', '') ?>/5</span>
+                                        <?php if ($review['note_conduite'] !== null): ?>
+                                            <span>Conduite : <?= number_format((float) $review['note_conduite'], 1, ',', '') ?>/5</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if (!empty($review['commentaire'])): ?>
+                                        <p class="mb-0 mt-2"><?= nl2br(htmlspecialchars($review['commentaire'], ENT_QUOTES, 'UTF-8')) ?></p>
+                                    <?php endif; ?>
+                                </article>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
 
         </div>
 
