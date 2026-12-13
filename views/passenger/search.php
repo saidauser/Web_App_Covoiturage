@@ -61,7 +61,7 @@ if ($filters['bagage'] !== '') {
     $sql .= " AND r.taille_bagage = :bagage";
     $params[':bagage'] = $filters['bagage'];
 }
-$sql .= " ORDER BY r.date_depart ASC LIMIT 50";
+$sql .= " ORDER BY r.date_depart ASC";
 
 $hasSearched = $filters['depart'] !== ''
     || $filters['arrivee'] !== ''
@@ -77,6 +77,78 @@ $stmt->execute($params);
 $rides = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $reviewModel = new Review($pdo);
 $reviewsByDriver = [];
+$mapRides = [];
+$mapCityCenters = [
+    'Agadir' => [30.4278, -9.5981],
+    'Béni Mellal' => [32.3373, -6.3498],
+    'Casablanca' => [33.5731, -7.5898],
+    'El Jadida' => [33.2316, -8.5007],
+    'Essaouira' => [31.5085, -9.7595],
+    'Fès' => [34.0331, -5.0003],
+    'Kénitra' => [34.2610, -6.5802],
+    'Marrakech' => [31.6295, -7.9811],
+    'Meknès' => [33.8935, -5.5473],
+    'Nador' => [35.1681, -2.9335],
+    'Ouarzazate' => [30.9189, -6.8934],
+    'Oujda' => [34.6814, -1.9086],
+    'Rabat' => [34.0209, -6.8416],
+    'Safi' => [32.2994, -9.2372],
+    'Tanger' => [35.7595, -5.8340],
+    'Tétouan' => [35.5889, -5.3626],
+];
+$ridesWithoutMapLocation = 0;
+foreach ($rides as $ride) {
+    $storedCoordinates = [
+        $ride['depart_latitude'] ?? null,
+        $ride['depart_longitude'] ?? null,
+        $ride['arrivee_latitude'] ?? null,
+        $ride['arrivee_longitude'] ?? null,
+    ];
+    $validMapPoint = static function (?array $point): bool {
+        return $point !== null
+            && $point[0] >= 20 && $point[0] <= 37
+            && $point[1] >= -18 && $point[1] <= 0;
+    };
+    $storedDeparturePoint = is_numeric($storedCoordinates[0]) && is_numeric($storedCoordinates[1])
+        ? [(float) $storedCoordinates[0], (float) $storedCoordinates[1]]
+        : null;
+    $storedArrivalPoint = is_numeric($storedCoordinates[2]) && is_numeric($storedCoordinates[3])
+        ? [(float) $storedCoordinates[2], (float) $storedCoordinates[3]]
+        : null;
+    if (!$validMapPoint($storedDeparturePoint)) {
+        $storedDeparturePoint = null;
+    }
+    if (!$validMapPoint($storedArrivalPoint)) {
+        $storedArrivalPoint = null;
+    }
+    $departurePoint = $storedDeparturePoint ?? ($mapCityCenters[(string) $ride['ville_depart']] ?? null);
+    $arrivalPoint = $storedArrivalPoint ?? ($mapCityCenters[(string) $ride['ville_arrivee']] ?? null);
+    $hasExactCoordinates = $storedDeparturePoint !== null && $storedArrivalPoint !== null;
+    if (!$validMapPoint($departurePoint) || !$validMapPoint($arrivalPoint)) {
+        $ridesWithoutMapLocation++;
+        continue;
+    }
+
+    $mapRides[] = [
+        'id' => (int) $ride['id'],
+        'departureCity' => (string) $ride['ville_depart'],
+        'arrivalCity' => (string) $ride['ville_arrivee'],
+        'departurePoint' => $departurePoint,
+        'arrivalPoint' => $arrivalPoint,
+        'locationApproximate' => !$hasExactCoordinates,
+        'date' => (string) $ride['date_depart'],
+        'dateLabel' => frDate((string) $ride['date_depart']),
+        'distance' => (float) $ride['distance_km'],
+        'seats' => (int) $ride['places_restantes'],
+        'price' => (float) $ride['prix_de_base'],
+        'vehicle' => trim((string) $ride['marque'] . ' ' . (string) $ride['modele']),
+        'vehicleType' => (string) $ride['type_vehicule'],
+        'driver' => trim((string) $ride['prenom'] . ' ' . (string) $ride['nom']),
+        'rating' => (float) $ride['note_moyenne'],
+        'verified' => (bool) $ride['is_verified'],
+        'photo' => avatarUrl($ride['photo']),
+    ];
+}
 
 $bagageLabels = ['aucun' => 'Sans bagage', 'petit' => 'Petit bagage', 'moyen' => 'Bagage moyen', 'grand' => 'Grand bagage'];
 $flash = takeFlash();
@@ -100,7 +172,7 @@ include __DIR__ . '/../includes/header.php';
             <h1>Où allez-vous aujourd&apos;hui ?</h1>
         </header>
 
-        <form class="px-filters" method="get" action="search.php" role="search">
+        <form class="px-filters" id="ride-search-form" method="get" action="search.php" role="search">
             <div class="field-input">
                 <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
                 <label class="visually-hidden" for="f-depart">Ville de départ</label>
@@ -108,7 +180,7 @@ include __DIR__ . '/../includes/header.php';
             </div>
             <div class="field-input">
                 <i class="bi bi-flag-fill" aria-hidden="true"></i>
-                <label class="visually-hidden" for="f-arrivee">Ville d&apos;arrivée</label>
+                <label class="visually-hidden" for="f-arrivee">Ville d’arrivée</label>
                 <input id="f-arrivee" type="text" name="arrivee" placeholder="Arrivée" value="<?= h($filters['arrivee']) ?>" autocomplete="address-level2">
             </div>
             <div class="field-input">
@@ -181,9 +253,64 @@ $activeCount = (int) $filters['femmes']
             <button type="submit" class="search-submit"><i class="bi bi-search me-2" aria-hidden="true"></i>Rechercher</button>
         </form>
 
-        <p class="px-count" aria-live="polite">
+        <p class="px-count mt-4" aria-live="polite">
             <?= count($rides) ?> trajet<?= count($rides) > 1 ? 's' : '' ?> disponible<?= count($rides) > 1 ? 's' : '' ?>
         </p>
+
+        <section class="px-search-map-panel" aria-labelledby="search-map-title">
+            <div class="px-search-map-heading">
+                <div>
+                    <h2 id="search-map-title"><i class="bi bi-map me-2" aria-hidden="true"></i>Trajets disponibles sur la carte</h2>
+                    <p class="mb-0">Cliquez sur un prix, une ligne ou un repère pour comparer et sélectionner un trajet.</p>
+                </div>
+                <button class="px-map-fit-button" type="button" id="fit-ride-map">
+                    <i class="bi bi-arrows-fullscreen" aria-hidden="true"></i> Voir tous les trajets
+                </button>
+            </div>
+            <p class="px-search-map-status" id="search-map-status" role="status" aria-live="polite">
+                <?= count($mapRides) ?> trajet<?= count($mapRides) === 1 ? '' : 's' ?> à afficher sur la carte.
+            </p>
+            <div id="search-map" class="px-search-map" aria-label="Carte des itinéraires disponibles"></div>
+            <p class="px-search-map-help mb-0">
+                Sélectionnez un trajet pour afficher son itinéraire routier. Les autres trajets restent cliquables pour les comparer.
+            </p>
+            <section class="px-map-ride-summary mt-3" id="selected-ride-panel" aria-labelledby="selected-ride-title" aria-live="polite" hidden>
+                <div class="px-map-ride-summary-head">
+                    <div>
+                        <span class="px-map-ride-eyebrow">TRAJET SÉLECTIONNÉ</span>
+                        <span class="px-map-location-accuracy" id="selected-ride-location-accuracy" hidden>
+                            <i class="bi bi-info-circle" aria-hidden="true"></i> Position approximative par ville
+                        </span>
+                        <h3 id="selected-ride-title">
+                            <span id="selected-ride-departure"></span>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            <span id="selected-ride-arrival"></span>
+                        </h3>
+                    </div>
+                    <strong class="px-map-ride-price" id="selected-ride-price"></strong>
+                </div>
+                <div class="px-map-ride-info">
+                    <span><i class="bi bi-calendar3" aria-hidden="true"></i> <span id="selected-ride-date"></span></span>
+                    <span><i class="bi bi-signpost-2" aria-hidden="true"></i> <span id="selected-ride-distance"></span></span>
+                    <span><i class="bi bi-person" aria-hidden="true"></i> <span id="selected-ride-seats"></span></span>
+                    <span><i class="bi bi-car-front" aria-hidden="true"></i> <span id="selected-ride-vehicle"></span></span>
+                </div>
+                <div class="px-map-ride-driver">
+                    <img id="selected-ride-photo" src="../../uploads/avatars/default_avatar.png" alt="" width="42" height="42">
+                    <div>
+                        <strong id="selected-ride-driver"></strong>
+                        <span class="px-map-ride-rating"><i class="bi bi-star-fill" aria-hidden="true"></i> <span id="selected-ride-rating"></span>/5</span>
+                    </div>
+                    <span class="px-map-ride-verified" id="selected-ride-verified" hidden>
+                        <i class="bi bi-patch-check-fill" aria-hidden="true"></i> Conducteur vérifié
+                    </span>
+                </div>
+                <div class="px-map-ride-actions">
+                    <a class="btn-outline-login" id="selected-ride-details" href="#">Voir le trajet</a>
+                    <a class="btn-green" id="selected-ride-book" href="#">Réserver direct</a>
+                </div>
+            </section>
+        </section>
 
         <?php if (empty($rides)): ?>
             <div class="px-empty">
@@ -212,7 +339,7 @@ $activeCount = (int) $filters['femmes']
                     $driverReviews = $reviewsByDriver[$driverId];
                     $reviewsPanelId = 'driver-reviews-' . (int) $ride['id'];
                 ?>
-                    <article class="px-card">
+                    <article class="px-card" id="ride-card-<?= (int) $ride['id'] ?>">
                         <div class="px-card-top">
                             <div class="px-route">
                                 <div class="px-route-line" aria-hidden="true"><span></span><span></span></div>
@@ -232,7 +359,6 @@ $activeCount = (int) $filters['femmes']
                             <span aria-hidden="true">·</span> <?= number_format((float) $ride['distance_km'], 0) ?> km
                             <span aria-hidden="true">·</span> <?= (int) $ride['places_restantes'] ?> place<?= $ride['places_restantes'] > 1 ? 's' : '' ?>
                         </p>
-
                         <ul class="px-badges">
 
                             <?php if (!$ride['pref_fumeur']): ?><li><i class="bi bi-slash-circle" aria-hidden="true"></i>Non-fumeur</li><?php endif; ?>
@@ -310,10 +436,16 @@ $activeCount = (int) $filters['femmes']
         <?php endif; ?>
     </div>
 </main>
+<script type="application/json" id="search-map-rides"><?= json_encode(
+    $mapRides,
+    JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
+) ?></script>
+<script type="application/json" id="search-map-unlocated-count"><?= (int) $ridesWithoutMapLocation ?></script>
 <script>
 document.getElementById('px-filter-reset')?.addEventListener('click', function () {
     document.querySelectorAll('.px-filter-menu input[type="checkbox"]').forEach(function (c) { c.checked = false; });
     document.getElementById('f-bagage').value = '';
 });
 </script>
+<script src="../../assets/js/search-map.js?v=<?= filemtime(__DIR__ . '/../../assets/js/search-map.js') ?>" defer></script>
 <?php include __DIR__ . '/../includes/footer.php'; ?>
